@@ -1,0 +1,17 @@
+/target/
+/dist/
+/openwrt/v2rayorbit/stage/
+*.pem
+*.key
+*.crt
+*.tmp
+.env
+.env.*
+__pycache__/
+.monitor/
+config.local.json
+status.json
+xray.local.json
+.DS_Store
+.idea/
+.vscode/

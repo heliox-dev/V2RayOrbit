@@ -1,0 +1,15 @@
+{
+  "profile": "balanced",
+  "api_port": 18085,
+  "active_inbound": "current",
+  "active": {"inbound": "probe-a", "outbound": "node-a", "socks_port": 18081},
+  "spare": {"inbound": "probe-b", "outbound": "node-b", "socks_port": 18082},
+  "targets": [
+    "https://a.example.test/ready",
+    "https://b.example.test/ready",
+    "https://c.example.test/ready"
+  ],
+  "timeout_ms": 2000,
+  "request_limit": 5000,
+  "manual_lock": false
+}

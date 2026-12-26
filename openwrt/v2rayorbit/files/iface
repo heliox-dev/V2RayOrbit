@@ -1,0 +1,15 @@
+#!/bin/sh
+# netifd sources hotplug scripts. Scope all state to a subshell.
+(
+    [ -d /var/run/v2rayorbit ] || exit 0
+    [ "$(uci -q get v2rayorbit.main.enabled)" = 1 ] || exit 0
+    iface="$(uci -q get v2rayorbit.main.interface)"
+    [ "$INTERFACE" = "${iface:-wan}" ] || exit 0
+    case "$ACTION" in
+        ifdown) state=down ;;
+        ifup|ifupdate) state="up $(cat /proc/sys/kernel/random/uuid)" ;;
+        *) exit 0 ;;
+    esac
+    tmp="/var/run/v2rayorbit/wan.$$"
+    echo "$state" > "$tmp" && mv "$tmp" /var/run/v2rayorbit/wan
+)

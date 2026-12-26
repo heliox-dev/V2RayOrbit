@@ -1,0 +1,66 @@
+name: Test and build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: python3 tests/test_stage.py
+      - run: cargo run --locked -- check examples/monitor.json
+      - run: |
+          for f in init iface rpc; do sh -n "openwrt/v2rayorbit/files/$f"; done
+          sh openwrt/v2rayorbit/files/rpc list | python3 -m json.tool
+  xray:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '26.11.9'
+            digest: b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82
+          - version: '26.12.22'
+            digest: 70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --locked
+      - name: Run isolated HTTPS and Xray lab
+        env:
+          VERSION: ${{ matrix.version }}
+          SHA256: ${{ matrix.digest }}
+        run: |
+          curl -fsSL --retry 3 "https://github.com/XTLS/Xray-core/releases/download/v$VERSION/Xray-linux-64.zip" -o "$RUNNER_TEMP/core.zip"
+          echo "$SHA256  $RUNNER_TEMP/core.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/core.zip" xray -d "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/xray"
+          python3 tests/xray_lab.py "$RUNNER_TEMP/xray" target/debug/v2rayorbit
+  linux-musl:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [aarch64-unknown-linux-musl, x86_64-unknown-linux-musl, armv7-unknown-linux-musleabihf]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build static monitor and validate SDK staging
+        env:
+          TARGET: ${{ matrix.target }}
+          CC_aarch64_unknown_linux_musl: aarch64-linux-gnu-gcc
+          CC_armv7_unknown_linux_musleabihf: arm-linux-gnueabihf-gcc
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_LINKER: rust-lld
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y musl-tools gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf
+          rustup target add "$TARGET"
+          cargo build --locked --release --target "$TARGET"
+          file "target/$TARGET/release/v2rayorbit"
+          python3 scripts/stage.py "target/$TARGET/release/v2rayorbit" "$RUNNER_TEMP/package/v2rayorbit"
+          if [ "$TARGET" = x86_64-unknown-linux-musl ]; then
+            "target/$TARGET/release/v2rayorbit" check examples/monitor.json
+          fi
