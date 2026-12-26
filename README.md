@@ -10,6 +10,10 @@ When a request fails on the current path, can a spare reach the **same destinati
 
 V2RayOrbit is an independent project. It uses Xray-core as its only supported proxy engine.
 
+## Phase 2 experiment
+
+The [trial controller](src/failover.rs) can temporarily select a confirmed spare in the isolated lab. The [test adapter](tests/support/trial.rs) changes only the disposable Xray process. It checks a new HTTPS connection through the balanced inbound and restores automatic selection. The installed monitor has no write adapter. See [trial limits](docs/verification.md#phase-2-trial).
+
 ## Reproduce the local lab
 
 The monitor, SDK staging tool and test harness are written in Rust. Use stable Rust, a C compiler for the TLS dependency, OpenSSL 3 for temporary certificates and an official Xray binary. The lab runs its own Xray process and two HTTPS responders on ephemeral loopback ports. It needs no credentials, real subscription, root access or public test endpoint.

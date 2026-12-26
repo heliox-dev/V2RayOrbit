@@ -40,8 +40,10 @@ fn loopback() {
         "outbounds":([("node-a",a.port),("node-b",b.port)].map(|(tag,port)|json!({
             "tag":tag,"protocol":"freedom","settings":{"redirect":format!("{HOST}:{port}")}
         }))),
-        "routing":{"balancers":[{"tag":"lab","selector":["node-"]}],"rules":[
-            {"type":"field","inboundTag":["probe-a","current"],"outboundTag":"node-a"},
+        "routing":{"balancers":[{"tag":"lab","selector":["node-"],
+            "strategy":{"type":"leastPing"},"fallbackTag":"node-a"}],"rules":[
+            {"type":"field","inboundTag":["current"],"balancerTag":"lab"},
+            {"type":"field","inboundTag":["probe-a"],"outboundTag":"node-a"},
             {"type":"field","inboundTag":["probe-b"],"outboundTag":"node-b"}
         ]}
     });
@@ -203,6 +205,15 @@ fn loopback() {
     }
     drop(watcher);
     println!("passed cancel stale checks and recover");
+    trial::exercise(
+        root,
+        api,
+        current,
+        &a,
+        &b,
+        || case("fresh trial decision", "confirmed", json!({"wan_file":wan})),
+        select,
+    );
     assert_eq!(
         serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap(),
         core

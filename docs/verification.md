@@ -30,6 +30,16 @@ The two upstream Windows ZIP digests were checked before extraction.
 
 Linux binaries were cross-compiled and checked for expected ELF machine and lack of an interpreter. The initial workflow ran the Linux x86-64 lab, built all three Linux targets and exercised SDK staging. Actual OpenWrt SDK package compilation, device installation and procd and rpcd runtime behavior remain unverified. No physical router, Iranian access line or 24-hour resource benchmark was available. No relative performance or compatibility guarantee follows from these checks.
 
+## Phase 2 trial
+
+The [Rust migration workflow](https://github.com/heliox-dev/V2RayOrbit/commit/cf04cd06c3aede73de8e3d2ee321791976178b5a) passed all six jobs on main before the trial was added. Run the same Cargo lab command in the README on this branch to exercise three additional cases.
+
+1. A fresh confirmation permits one temporary override. A new HTTPS connection through the balanced inbound must reach the spare and return 204. A second connection after reset must reach the original responder.
+2. The spare starts redirecting after confirmation. The trial fails verification and restores automatic selection.
+3. An operator selects a target after confirmation. The controller leaves it untouched and sends no request through the spare.
+
+The lab owns a private balancer with deterministic fallback. Each trial consumes a new decision. The controller checks WAN generation, configuration and expiry and reads the override before resetting it. The API does not provide an atomic compare-and-set. Concurrent writers, process crashes and recovery after an unreachable API remain open problems. Never attach the test writer to a shared instance. The installed monitor has no trial command.
+
 ## Field acceptance checklist
 
 1. Verify correct CPU ABI, install, reboot, upgrade, disable and remove on a lab OpenWrt build.
