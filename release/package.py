@@ -130,7 +130,8 @@ def windows(v):
             raise ValueError(f"Wrong Windows machine type for {arch}")
         with zipfile.ZipFile(DIST / f"V2RayOrbit-{v}-windows-{arch}.zip", "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("v2rayorbit.exe", exe)
-            for name in ("examples/monitor.json", "README.md", "LICENSE", "docs/fa.md", "docs/openwrt.md"):
+            for name in ("examples/monitor.json", "README.md", "LICENSE", "SECURITY.md",
+                         "docs/fa.md", "docs/openwrt.md", "docs/releases.md", "docs/verification.md"):
                 z.write(name)
 
 

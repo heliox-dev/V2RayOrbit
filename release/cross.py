@@ -30,14 +30,18 @@ def compiler(target, work):
 def rust_target(key, target, work):
     # Rust ships newer ISA defaults for these targets. Rebuild std as well
     # as the application for the older CPU and the toolchain's float ABI.
-    if key not in {"armv4", "armeb", "mips", "mipsel", "mips64el"}:
+    if key not in {"armv4", "armeb", "mips", "mipsel", "mips64el", "ppcspe"}:
         return target.rust
     spec = json.loads(sp.check_output(["rustc", "-Zunstable-options", "--print",
                                       "target-spec-json", "--target", target.rust]))
     if key in {"armv4", "armeb"}:
-        isa = "armv4" if key == "armv4" else "armebv5te"
+        isa = "armv4t" if key == "armv4" else "armebv5te"
         spec.update({"env": "musl", "llvm-target": isa + "-unknown-linux-musleabi",
                      "features": "+soft-float,+strict-align", "max-atomic-width": 32})
+    elif key == "ppcspe":
+        # LLVM emits the e500 SPE instructions. GCC 14 dropped -mspe.
+        # The OpenWrt linker driver uses the board's default soft-float libs.
+        spec["pre-link-args"] = {"gnu-cc": ["-m32"]}
     elif key == "mips64el":
         spec["features"] = "+mips64r2,+soft-float,+xgot"
     else:
@@ -56,6 +60,9 @@ def build(key):
         name = Path(triple).stem
         var = name.replace("-", "_")
         os.environ[f"CC_{var}"] = cc
+        if key == "armeb":
+            # GCC on big-endian ARM doesn't advertise its 32-bit data model.
+            os.environ[f"CFLAGS_{var}"] = "-D__ILP32__=1"
         if key == "armv4":
             # ring runtime-dispatches this one assembly file on NEON only.
             # Keep the actual baseline (including the C fallback) at ARMv4.
@@ -72,12 +79,19 @@ esac
         os.environ[f"CARGO_TARGET_{var.upper()}_LINKER"] = cc
         # Rust's static musl target asks for -lunwind. OpenWrt GCC provides
         # the same unwinder ABI in libgcc_eh instead of LLVM libunwind.
-        unwinder = Path(sp.check_output([cc, "-print-file-name=libgcc_eh.a"], text=True).strip())
-        (work / "libunwind.a").symlink_to(unwinder.resolve(strict=True))
-        os.environ["RUSTFLAGS"] = (f"-Lnative={work} -Ctarget-feature=+crt-static "
-                                   "-Clink-self-contained=no -Crelocation-model=static "
-                                   "-Clink-arg=-static -Clink-arg=-lgcc -Clink-arg=-lgcc_eh "
-                                   "-Clink-arg=-lc -Clink-arg=-lgcc")
+        for lib, source in [("unwind", "gcc_eh"), ("c", "c")]:
+            archive = sp.check_output([cc, f"-print-file-name=lib{source}.a"], text=True)
+            (work / f"lib{lib}.a").symlink_to(Path(archive.strip()).resolve(strict=True))
+        # MIPS abicalls need PIC even in a static, non-PIE executable.
+        relocation = "pic" if key.startswith("mips") else "static"
+        flags = (f"-Lnative={work} -Ctarget-feature=+crt-static "
+                 f"-Clink-self-contained=no -Crelocation-model={relocation} "
+                 "-Clink-arg=-static -Clink-arg=-no-pie -Clink-arg=-Wl,-Bstatic "
+                 "-Clink-arg=-lgcc -Clink-arg=-lgcc_eh -Clink-arg=-lc -Clink-arg=-lgcc")
+        if key == "armv4":
+            # Translate ARMv4T branch-exchange relocations for the FA526.
+            flags += " -Clink-arg=-Wl,--fix-v4bx"
+        os.environ["RUSTFLAGS"] = flags
         sp.run(["cargo", "build", "--release", "--locked", "--bin", "v2rayorbit",
                 "--target", triple, "-Zbuild-std=std,panic_abort", "-Zjson-target-spec"],
                check=True)
@@ -90,6 +104,8 @@ esac
             emulator.extend(["-cpu", "e500v2"])
         if key == "armv4":
             emulator.extend(["-cpu", "sa1100"])
+        if key.startswith("mips64"):
+            emulator.extend(["-cpu", "MIPS64R2-generic"])
         sp.run([*emulator, exe, "check", "examples/monitor.json"], timeout=45, check=True)
         Path("bin").mkdir(exist_ok=True)
         shutil.copyfile(exe, Path("bin") / key)

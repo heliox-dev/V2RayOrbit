@@ -6,6 +6,12 @@
 
 [راهنمای فارسی](docs/fa.md) · [Test record](docs/verification.md) · [OpenWrt](docs/openwrt.md) · [Security](SECURITY.md)
 
+## Downloads
+
+Select the version under [GitHub Releases](https://github.com/heliox-dev/V2RayOrbit/releases). Windows ZIPs contain the command-line monitor for x64, x86 or ARM64. Extract the ZIP and run `./v2rayorbit.exe check examples/monitor.json` in PowerShell. Xray is installed separately.
+
+On OpenWrt, use the release's **OpenWrt.md** to match the branch and exact package architecture. Check the [installation notes and CPU limits](docs/openwrt.md) and verify your download against **SHA256SUMS.txt**. See [publishing a version](docs/releases.md) for the automated build.
+
 When a request fails on the current path, can a spare reach the **same destinations** under the same deadline? V2RayOrbit checks twice and records a short-lived recommendation. If both routes fail together, it withholds the recommendation. It never writes to the Xray API or edits DNS, firewall or routes.
 
 V2RayOrbit is an independent project. It uses Xray-core as its only supported proxy engine.

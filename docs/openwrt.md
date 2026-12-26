@@ -1,6 +1,12 @@
 # OpenWrt integration
 
-Use only a lab device matching your binary and SDK. The supplied archives contain static Linux executables and a recipe. They have not been tested on physical OpenWrt hardware. They are not IPK or APK installers.
+## Release packages
+
+Read `/etc/openwrt_release` on your router. Find `DISTRIB_RELEASE` and `DISTRIB_ARCH`, then use the corresponding row of **OpenWrt.md** in [Releases](https://github.com/heliox-dev/V2RayOrbit/releases). Use the branch part of the version, e.g. 24.10 for 24.10.8. The official branch feeds through 24.10 use IPK. Releases from 25.12 and current snapshots use APK. Check the actual package manager for custom images.
+
+These are standalone, unsigned packages with a statically linked monitor. A package can be shared by multiple branches with the same package format and architecture. All 32-bit x86 builds require SSE2. The two legacy ARC architectures have no Rust Linux target. Old kernels, flash limits and availability of xray-core, rpcd and jsonfilter can further restrict installation. The build checks do not certify physical devices.
+
+Download the matching file and SHA256SUMS.txt from the same release. Compare the output of `sha256sum FILE` with that file's entry. Only after verifying the file and its source, copy it to a lab router and install the single matching package with `opkg install /tmp/FILE.ipk` or `apk add --allow-untrusted /tmp/FILE.apk`. Substitute the actual filename. Keep the service disabled until you have configured Xray and the monitor.
 
 ## Wiring
 
@@ -40,7 +46,7 @@ make defconfig
 make package/v2rayorbit/compile V=s
 ```
 
-For the prebuilt archive use the binary under bin/TARGET instead of target/TARGET/release. The staging script rejects non-ELF, unknown machine types and dynamic interpreters. Match the CPU, endianness and ABI separately. ARMv7 requires hard-float support. No MIPS build is provided.
+The optional SDK example only accepts little-endian ARM, AArch64 and x86-64 ELF binaries without dynamic interpreters. Match the CPU and ABI separately. The automated release uses a separate [cross-build matrix](../release/targets.py) and packages the same service files directly.
 
 ## Service
 
