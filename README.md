@@ -1,6 +1,6 @@
 # V2RayOrbit
 
-![CI](https://github.com/heliox-dev/V2RayOrbit/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/heliox-dev/V2RayOrbit/actions/workflows/ci.yml/badge.svg)](https://github.com/heliox-dev/V2RayOrbit/actions/workflows/ci.yml)
 
 **Compare two Xray routes on OpenWrt before switching.** V2RayOrbit is a read-only monitor written in Rust. This is the first alpha release.
 
@@ -12,15 +12,14 @@ V2RayOrbit is an independent project. It uses Xray-core as its only supported pr
 
 ## Reproduce the local lab
 
-Use a current stable Rust toolchain, Python 3.10+, OpenSSL 3 and a local official Xray binary. A Rust build needs a C compiler for the TLS dependency. The lab starts its own Xray process with ephemeral loopback ports. It generates an ephemeral CA and two HTTPS responders. No credentials, real subscription, root access or public test endpoint is required.
+The monitor, SDK staging tool and test harness are written in Rust. Use stable Rust, a C compiler for the TLS dependency, OpenSSL 3 for temporary certificates and an official Xray binary. The lab runs its own Xray process and two HTTPS responders on ephemeral loopback ports. It needs no credentials, real subscription, root access or public test endpoint.
 
 ```sh
 cargo build --locked
-cargo test --locked
-python3 tests/test_stage.py
+cargo test --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
 cargo fmt --check
-python3 tests/xray_lab.py /path/to/xray target/debug/v2rayorbit
+XRAY_BIN=/path/to/xray cargo test --locked --test xray_lab -- --ignored --nocapture
 ```
 
 On Windows use the paths to the .exe files and set the OPENSSL environment variable if necessary. After dependencies have been fetched, Cargo accepts --offline. The local lab itself uses only loopback.

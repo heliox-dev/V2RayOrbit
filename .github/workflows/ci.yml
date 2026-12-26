@@ -10,12 +10,11 @@ jobs:
       - run: rustup component add clippy rustfmt
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
-      - run: python3 tests/test_stage.py
+      - run: cargo test --locked --all-targets
       - run: cargo run --locked -- check examples/monitor.json
       - run: |
           for f in init iface rpc; do sh -n "openwrt/v2rayorbit/files/$f"; done
-          sh openwrt/v2rayorbit/files/rpc list | python3 -m json.tool
+          test "$(sh openwrt/v2rayorbit/files/rpc list)" = '{"status":{}}'
   xray:
     runs-on: ubuntu-latest
     strategy:
@@ -38,7 +37,7 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/core.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/core.zip" xray -d "$RUNNER_TEMP"
           chmod +x "$RUNNER_TEMP/xray"
-          python3 tests/xray_lab.py "$RUNNER_TEMP/xray" target/debug/v2rayorbit
+          XRAY_BIN="$RUNNER_TEMP/xray" cargo test --locked --test xray_lab -- --ignored --nocapture
   linux-musl:
     runs-on: ubuntu-latest
     strategy:
@@ -60,7 +59,7 @@ jobs:
           rustup target add "$TARGET"
           cargo build --locked --release --target "$TARGET"
           file "target/$TARGET/release/v2rayorbit"
-          python3 scripts/stage.py "target/$TARGET/release/v2rayorbit" "$RUNNER_TEMP/package/v2rayorbit"
+          cargo run --locked --example stage -- "target/$TARGET/release/v2rayorbit" "$RUNNER_TEMP/package/v2rayorbit"
           if [ "$TARGET" = x86_64-unknown-linux-musl ]; then
             "target/$TARGET/release/v2rayorbit" check examples/monitor.json
           fi

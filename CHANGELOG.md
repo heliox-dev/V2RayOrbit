@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- Move the HTTPS lab and SDK staging tool to Rust. Run the full suite with Cargo.
+- Correct the protobuf field for a native Xray balancer override. A manual selection now suppresses an otherwise valid proposal.
+
 ## 0.1.0-alpha.1
 
 - Monitor two pinned Xray paths over SOCKS5 with remote DNS and HTTPS 204 validation.

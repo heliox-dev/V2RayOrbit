@@ -38,9 +38,16 @@ struct Tag {
     value: String,
 }
 #[derive(Clone, Message)]
+struct OverrideInfo {
+    // Both supported Xray versions encode OverrideInfo.target as field 2.
+    // Field 1 belongs to the GetBalancerInfoRequest tag instead.
+    #[prost(string, tag = "2")]
+    target: String,
+}
+#[derive(Clone, Message)]
 struct Balancer {
     #[prost(message, optional, tag = "5")]
-    selected: Option<Tag>,
+    selected: Option<OverrideInfo>,
 }
 #[derive(Clone, Message)]
 struct Info {
@@ -141,7 +148,7 @@ async fn inspect(cfg: &Config) -> Result<(), Reason> {
         )
         .await?;
         let active = msg.balancer.ok_or(Reason::RouteUnknown)?.selected;
-        if active.is_some_and(|s| !s.value.is_empty()) {
+        if active.is_some_and(|s| !s.target.is_empty()) {
             return Err(Reason::OverridePresent);
         }
     }

@@ -7,7 +7,6 @@
 *.tmp
 .env
 .env.*
-__pycache__/
 .monitor/
 config.local.json
 status.json

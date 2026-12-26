@@ -19,7 +19,7 @@ define Package/v2rayorbit/conffiles
 /etc/v2rayorbit.json
 endef
 
-# Stage a local static binary built by scripts/stage.py for this SDK.
+# Use the Rust stage example to prepare a local static binary for this SDK.
 # Do not let the SDK strip an already stripped, statically linked executable.
 STRIP:=:
 RSTRIP:=:

@@ -34,7 +34,7 @@ TestRoute evaluates a synthetic TCP context. It cannot verify SOCKS port ownersh
 Use a compatible Linux OpenWrt SDK with xray-core, jsonfilter and rpcd available. For a source build, install the Rust target and matching C cross compiler and linker. The CI workflow shows one build approach. With a matching static binary already built, run from the project root using an unused package destination.
 
 ```sh
-python3 scripts/stage.py target/aarch64-unknown-linux-musl/release/v2rayorbit "$SDK/package/v2rayorbit"
+cargo run --locked --example stage -- target/aarch64-unknown-linux-musl/release/v2rayorbit "$SDK/package/v2rayorbit"
 cd "$SDK"
 make defconfig
 make package/v2rayorbit/compile V=s
