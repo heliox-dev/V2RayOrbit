@@ -56,10 +56,28 @@ def build(key):
         name = Path(triple).stem
         var = name.replace("-", "_")
         os.environ[f"CC_{var}"] = cc
+        if key == "armv4":
+            # ring runtime-dispatches this one assembly file on NEON only.
+            # Keep the actual baseline (including the C fallback) at ARMv4.
+            wrapper = work / "arm-linux-gcc"
+            wrapper.write_text(f"""#!/bin/sh
+case "$*" in
+    *x25519-asm-arm.S*) exec "{cc}" "$@" -march=armv7-a ;;
+    *) exec "{cc}" "$@" ;;
+esac
+""")
+            wrapper.chmod(0o755)
+            os.environ[f"CC_{var}"] = str(wrapper)
         os.environ[f"AR_{var}"] = cc.removesuffix("gcc") + "ar"
         os.environ[f"CARGO_TARGET_{var.upper()}_LINKER"] = cc
-        os.environ["RUSTFLAGS"] = ("-Ctarget-feature=+crt-static -Clink-self-contained=no "
-                                   "-Crelocation-model=static -Clink-arg=-static")
+        # Rust's static musl target asks for -lunwind. OpenWrt GCC provides
+        # the same unwinder ABI in libgcc_eh instead of LLVM libunwind.
+        unwinder = Path(sp.check_output([cc, "-print-file-name=libgcc_eh.a"], text=True).strip())
+        (work / "libunwind.a").symlink_to(unwinder.resolve(strict=True))
+        os.environ["RUSTFLAGS"] = (f"-Lnative={work} -Ctarget-feature=+crt-static "
+                                   "-Clink-self-contained=no -Crelocation-model=static "
+                                   "-Clink-arg=-static -Clink-arg=-lgcc -Clink-arg=-lgcc_eh "
+                                   "-Clink-arg=-lc -Clink-arg=-lgcc")
         sp.run(["cargo", "build", "--release", "--locked", "--bin", "v2rayorbit",
                 "--target", triple, "-Zbuild-std=std,panic_abort", "-Zjson-target-spec"],
                check=True)
@@ -70,6 +88,8 @@ def build(key):
         emulator = [] if key == "x64" else ["qemu-" + target.qemu]
         if key == "ppcspe":
             emulator.extend(["-cpu", "e500v2"])
+        if key == "armv4":
+            emulator.extend(["-cpu", "sa1100"])
         sp.run([*emulator, exe, "check", "examples/monitor.json"], timeout=45, check=True)
         Path("bin").mkdir(exist_ok=True)
         shutil.copyfile(exe, Path("bin") / key)

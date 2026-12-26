@@ -1,0 +1,5 @@
+#!/bin/sh
+[ -n "$IPKG_INSTROOT" ] && exit 0
+grep -qw sse2 /proc/cpuinfo && exit 0
+echo 'V2RayOrbit requires an SSE2-capable x86 processor.' >&2
+exit 1

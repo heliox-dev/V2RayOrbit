@@ -2,12 +2,6 @@ name: Build release binaries
 on:
   workflow_call:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/build-binaries.yml
-      - release/cross.py
-      - release/targets.py
 
 permissions:
   contents: read
@@ -92,8 +86,8 @@ jobs:
         run: |
           if ! python3 release/cross.py "$BASELINE" >build.log 2>&1; then
             tail -100 build.log
-            grep -E 'error:|error\[|Error:|undefined reference|not supported' build.log | tail -8 |
-              while read -r line; do echo "::error::${line:0:450}"; done
+            tail -35 build.log | grep -vE 'Compiling|\.rlib' | tail -20 |
+              while read -r line; do echo "::error::${line:0:650}"; done
             exit 1
           fi
           tail -10 build.log

@@ -1,0 +1,5 @@
+#!/bin/sh
+[ -n "$IPKG_INSTROOT" ] && exit 0
+/etc/init.d/v2rayorbit stop || :
+[ "$1" = upgrade ] || /etc/init.d/v2rayorbit disable || :
+exit 0
