@@ -35,9 +35,11 @@ def rust_target(key, target, work):
     spec = json.loads(sp.check_output(["rustc", "-Zunstable-options", "--print",
                                       "target-spec-json", "--target", target.rust]))
     if key in {"armv4", "armeb"}:
-        isa = "armv4t" if key == "armv4" else "armebv5te"
+        isa = "armv4" if key == "armv4" else "armebv5te"
         spec.update({"env": "musl", "llvm-target": isa + "-unknown-linux-musleabi",
                      "features": "+soft-float,+strict-align", "max-atomic-width": 32})
+        if key == "armv4":
+            spec["has-thumb-interworking"] = False
     elif key == "ppcspe":
         # LLVM emits the e500 SPE instructions. GCC 14 dropped -mspe.
         # The OpenWrt linker driver uses the board's default soft-float libs.
@@ -89,12 +91,24 @@ esac
                  "-Clink-arg=-static -Clink-arg=-no-pie -Clink-arg=-Wl,-Bstatic "
                  "-Clink-arg=-lgcc -Clink-arg=-lgcc_eh -Clink-arg=-lc -Clink-arg=-lgcc")
         if key == "armv4":
-            # Translate ARMv4T branch-exchange relocations for the FA526.
             flags += " -Clink-arg=-Wl,--fix-v4bx"
+            # FA526 lacks Thumb. LLVM cannot assemble the unconditional BX
+            # returns in Rust's EABI helpers in ARMv4 mode. Use ARM returns
+            # for this build only, then restore the pinned rust-src file.
+            sysroot = Path(sp.check_output(["rustc", "--print", "sysroot"], text=True).strip())
+            source = sysroot / "lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins/src/arm.rs"
+            original = source.read_bytes()
+            if b'"bx lr"' not in original:
+                raise ValueError("Check compiler-builtins ARMv4 support")
+            source.write_bytes(original.replace(b'"bx lr"', b'"mov pc, lr"'))
         os.environ["RUSTFLAGS"] = flags
-        sp.run(["cargo", "build", "--release", "--locked", "--bin", "v2rayorbit",
-                "--target", triple, "-Zbuild-std=std,panic_abort", "-Zjson-target-spec"],
-               check=True)
+        try:
+            sp.run(["cargo", "build", "--release", "--locked", "--bin", "v2rayorbit",
+                    "--target", triple, "-Zbuild-std=std,panic_abort", "-Zjson-target-spec"],
+                   check=True)
+        finally:
+            if key == "armv4":
+                source.write_bytes(original)
         exe = Path("target") / name / "release/v2rayorbit"
         headers = sp.check_output(["readelf", "-lW", exe], text=True)
         if "INTERP" in headers or "DYNAMIC" in headers:
@@ -104,9 +118,18 @@ esac
             emulator.extend(["-cpu", "e500v2"])
         if key == "armv4":
             emulator.extend(["-cpu", "sa1100"])
+        if key == "armeb":
+            emulator.extend(["-cpu", "pxa270"])
         if key.startswith("mips64"):
             emulator.extend(["-cpu", "MIPS64R2-generic"])
-        sp.run([*emulator, exe, "check", "examples/monitor.json"], timeout=45, check=True)
+        args = [exe, "check", "examples/monitor.json"]
+        if emulator:
+            trace = work / "instructions"
+            emulator.extend(["-d", "in_asm", "-D", trace])
+        result = sp.run([*emulator, *args], timeout=45)
+        if result.returncode and emulator and trace.is_file():
+            sp.run(["tail", "-n", "12", trace], check=True)
+        result.check_returncode()
         Path("bin").mkdir(exist_ok=True)
         shutil.copyfile(exe, Path("bin") / key)
 
