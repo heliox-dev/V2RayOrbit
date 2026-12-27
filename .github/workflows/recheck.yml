@@ -1,9 +1,6 @@
 name: Check published Windows archive
 on:
   workflow_dispatch:
-  push:
-    branches: [build/windows-security]
-    paths: [.github/workflows/recheck.yml]
 permissions:
   contents: read
 jobs:

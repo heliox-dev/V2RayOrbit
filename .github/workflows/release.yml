@@ -58,6 +58,13 @@ jobs:
           '
           cd dist
           sha256sum --check SHA256SUMS.txt
+      - name: Scan release files with ClamAV before upload
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam
+          clamscan --recursive --infected --alert-exceeds-max dist
       - uses: actions/upload-artifact@v4
         with:
           name: release-files
@@ -66,8 +73,42 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  publish:
+  scan:
     needs: package
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist
+      - name: Check final Windows ZIPs and extracted executables
+        shell: powershell
+        run: |
+          $files = @()
+          $zips = @(Get-ChildItem dist -Filter '*.zip' -File)
+          if ($zips.Count -ne 3) { throw 'Expected three Windows ZIPs' }
+          foreach ($arch in 'arm64', 'x64', 'x86') {
+            $zip = @($zips | Where-Object Name -like "*-windows-$arch.zip")
+            if ($zip.Count -ne 1) { throw "Missing or duplicate $arch package" }
+            $path = $zip[0].FullName
+            $hash = (Get-FileHash -LiteralPath $path).Hash
+            if ($hash -eq 'adfde4800a65be69355a31383f6df3d3b5e7d886007a51d21b14beff36ea3606') {
+              throw 'Archive under investigation for Wacatac detection'
+            }
+            if ((Get-Content dist/SHA256SUMS.txt) -notcontains "$hash  $($zip[0].Name)") {
+              throw "Checksum mismatch for $arch"
+            }
+            Expand-Archive -LiteralPath $path -DestinationPath "scan-$arch"
+            $files += $path, "scan-$arch/v2rayorbit.exe"
+          }
+          ./release/scan.ps1 -Files $files
+
+  publish:
+    needs: scan
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:

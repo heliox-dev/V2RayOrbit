@@ -48,12 +48,18 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --locked --release --bin v2rayorbit --target $env:TARGET
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $exe = "target/$env:TARGET/release/v2rayorbit.exe"
+          Copy-Item "target/$env:TARGET/release/v2rayorbit.exe" "windows-$env:ARCH.exe"
+      - name: Scan the executable before testing or uploading
+        shell: powershell
+        run: ./release/scan.ps1 -Files "windows-${{ matrix.arch }}.exe"
+      - name: Test scanned executable
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
           if ($env:ARCH -ne "arm64") {
-            & $exe check examples/monitor.json
+            & "./windows-$env:ARCH.exe" check examples/monitor.json
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-          Copy-Item $exe "windows-$env:ARCH.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-${{ matrix.arch }}

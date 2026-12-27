@@ -10,6 +10,12 @@
 
 On a failed job, inspect the logs and re-run the failed jobs for a transient failure. The publisher can resume a matching draft. It refuses to modify a published release. Never move a published tag.
 
+## Malware checks
+
+The Windows jobs update Defender and check each executable before the CLI smoke test and upload. ClamAV scans the release directory before packaging artifacts are uploaded. A separate Windows job checks the final ZIP hashes against the manifest and scans each ZIP and its extracted executable. Publication requires all checks to succeed. A detection, scanner error, missing sample or stale Defender definitions stops publication.
+
+The original v0.1.0-alpha.1 Windows x64 ZIP was reported as Trojan:Script/Wacatac.B!ml during download. Avoid running that archive while the report is unresolved. Its SHA-256 is blocked from republication. The manual **Check published Windows archive** workflow rescans the original public ZIP by its pinned digest without running it. On-demand CI scans cannot rule out a download-time alert. Keep detected files quarantined and seek a vendor review.
+
 ## How to maintain the matrix
 
 - [targets.py](../release/targets.py) groups package architecture names by compatible CPU baseline. [cross.py](../release/cross.py) checks pinned OpenWrt compiler hashes, rebuilds Rust's standard library for musl, rejects dynamic ELF files and runs the CLI configuration check natively or in QEMU. Windows x86 and x64 run the same check. Windows ARM64 is cross-compiled and checked for the correct PE machine type.
