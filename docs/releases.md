@@ -4,7 +4,7 @@
 
 ## Phase 7 candidate
 
-`0.1.0-alpha.2` is a local monitor-only candidate. The existing `v0.1.0-alpha.1` tag stays at `93a566e`. The monitor supports `check`, `once` and `watch`. Both OpenWrt package formats carry the same disabled service and read-only status endpoint. The release excludes LuCI, the lab writer and recovery workers. Phase 6 validation is separate. See the [local checks and remaining gaps](verification.md#phase-7-candidate).
+`0.1.0-alpha.2` is a monitor-only candidate with a [verified hosted preview](verification.md#phase-72-hosted-preview). The existing `v0.1.0-alpha.1` tag stays at `93a566e`. The monitor supports `check`, `once` and `watch`. Both OpenWrt package formats carry the same disabled service and read-only status endpoint. The release excludes LuCI, the lab writer and recovery workers. Phase 6 validation is separate. See the [local checks and remaining gaps](verification.md#phase-7-candidate).
 
 Run the following on a trusted local build from the repository root. On Windows append `.exe` to the monitor path.
 

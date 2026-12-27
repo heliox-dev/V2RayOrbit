@@ -1,5 +1,32 @@
 # Verification record
 
+## Phase 7.2 hosted preview
+
+On 2026-12-27 the push to `build/phase7-preview` built monitor-only `0.1.0-alpha.2` at [e26203b](https://github.com/heliox-dev/V2RayOrbit/commit/e26203b95f6549d0a48dd56af164a54a8c16dc2f). [Test and build](https://github.com/heliox-dev/V2RayOrbit/actions/runs/52136205402), [LuCI status](https://github.com/heliox-dev/V2RayOrbit/actions/runs/52136205404) and the [package workflow](https://github.com/heliox-dev/V2RayOrbit/actions/runs/52136205586) passed. The package workflow completed 23 jobs on the first attempt and skipped publication. No tag, release or deployment was created.
+
+| Hosted check | Evidence |
+| --- | --- |
+| OpenWrt | All 16 static Linux baselines passed the example check before and after stripping. x64 ran natively and 15 ran under QEMU. The build used Rust nightly 2026-12-15 and the [pinned toolchains](../release/targets.py). |
+| Windows | Windows Server 2022 runners built MSVC x64 (PE 0x8664), x86 (0x014c) and ARM64 (0xaa64). x64 and x86 passed version and configuration checks. ARM64 was inspected and scanned without execution. |
+| [ClamAV](https://github.com/heliox-dev/V2RayOrbit/actions/runs/52136205586/job/161216060502) | Engine 1.5.5 reported 91 files scanned and zero infected before upload. |
+| [Microsoft Defender](https://github.com/heliox-dev/V2RayOrbit/actions/runs/52136205586/job/161216885361) | Intelligence 1.467.201.0 passed all three executables before upload, then the three final ZIPs and extracted executables. Each executable retained its original digest. |
+
+Downloaded all 19 binary artifacts and the [combined archive](https://github.com/heliox-dev/V2RayOrbit/actions/runs/52136205586/artifacts/17986582505) and compared their SHA-256 digests with GitHub's artifact metadata for this commit and run. GitHub lists 2027-01-03 as the expiry date. The [full verifier](preview.md#full-matrix) passed on the extracted archive. An independent check confirmed all 90 manifest entries. Removing the x86_64 APK or altering a copy caused rejection.
+
+| File | SHA-256 |
+| --- | --- |
+| GitHub artifact `release-files.zip` | `bf56f09e39cefa0a054760e0f6d11188f62ca8fc5a59b8691659875426074c92` |
+| Enclosed `SHA256SUMS.txt` | `8d04c40b8b9eb6536d50e9c08ebacd18ec9599ec37c0a28553ea3f737d4d41b3` |
+| Separate local source archive from `git archive` at `e26203b` | `2d24834fda9f0cfd7d99e37e27c0fa3717d827c2552af0a887de651a473f4795` |
+
+Post-download checks used the actual hosted packages.
+
+- Compared all 49 IPK control and data archives with the recipe, including hooks, file modes and owners. Verified and extracted all 37 APKs with apk-tools 3.0.5 in a disposable Linux guest. Checked file contents, modes and the three package records. Every packaged executable matched its corresponding binary artifact.
+- Checked the exact file list and contents of all three Windows ZIPs. Local Defender reported no threats in the downloads or extracted files. The extracted x64 and x86 programs both reported `0.1.0-alpha.2` and accepted the example.
+- Six fresh OpenWrt guests passed installation, permissions, installed configuration, disabled startup, rpcd status after reboot and removal. Tested `x86_64`, `aarch64_generic` and `arm_cortex-a15_neon-vfpv4` on 24.10.5 with Xray 25.1.30 and 25.12.1 with Xray 26.11.9.
+
+The packages are unsigned. The workflow and digests identify the tested files. Independent provenance and full target-specific dependency and license evidence remain open. The guest runs cover three architectures. Physical hardware, Windows ARM64 execution and upgrade and rollback of these exact packages remain unverified. Keep the release decision separate.
+
 ## Phase 7.2 preview
 
 Local run on 2026-12-27. The [four-target preview](preview.md) contains the monitor at clean commit `3fd0fca58002b0d09b6612f26b796e2f07eb123d`. The [verification tooling](../examples/preview/main.rs) was added in `0d1c192` and the [guest readiness check](../tests/support/service.rs) in `48029a2`. Neither changed the monitor source. No push, hosted workflow, tag, public release or physical deployment occurred.
@@ -24,7 +51,7 @@ The local bundle includes 133 resolved crates with target lists, license notices
 | `V2RayOrbit-0.1.0-alpha.2-preview-3fd0fca.zip` | `c5d4156c5af3d627330b6522ec8727373d7065d1451aef7a8d81c2e0cbed9ef8` |
 | `SHA256SUMS.txt` inside the bundle | `d64a4531421fbba11332adbd004b9d446950c834011b14ffc72fdb74223a66b2` |
 
-P7.2 remains open for real builds across the hosted matrix, hosted Defender and ClamAV scans, independent provenance and verification of the downloaded workflow artifact. The preview is unsigned. Repeat upgrade and rollback on each claimed device class before closing Phase 7. Use disposable guest snapshots for rollback in the meantime.
+See the subsequent [hosted preview](#phase-72-hosted-preview) for full builds and scans. Use disposable guest snapshots for rollback in the meantime.
 
 ## Phase 7 candidate
 

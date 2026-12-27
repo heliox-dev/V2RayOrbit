@@ -1,10 +1,12 @@
 # Verify a Phase 7 preview
 
-[Phase plan](phases/07-release.md) · [Results](verification.md#phase-72-preview) · [Release contract](releases.md#packaging-contract)
+[Phase plan](phases/07-release.md) · [Hosted results](verification.md#phase-72-hosted-preview) · [Local results](verification.md#phase-72-preview) · [Release contract](releases.md#packaging-contract)
 
 Use a clean checkout for the monitor and a separate output directory. Neither check below pushes a tag, creates a draft or uploads a release.
 
 ## Full matrix
+
+Match the workflow's head commit and branch to the [verification record](verification.md#phase-72-hosted-preview). Check the package and scan jobs succeeded and publication was skipped. Compare the downloaded `release-files.zip` SHA-256 with the artifact digest for that run before unpacking it into an empty `dist` directory. Run the checks below from the tested commit. A later documentation commit can change files included in the Windows ZIPs.
 
 The [feed snapshot](../release/feeds.json) records the package format and sorted package architectures for eight release branches and the snapshot feed, collected on 2026-12-27. Its SHA-256 is `5d8a3ce3fcec82648379ea318a3b14045836e3652af726add4391f3224b6892e`. It pins the branch and CPU list. The [cross builder](../release/targets.py) separately pins the compiler archives. Guest Xray packages are resolved by each guest's feed.
 
