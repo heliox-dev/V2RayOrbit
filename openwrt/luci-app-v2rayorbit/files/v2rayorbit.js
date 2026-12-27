@@ -61,16 +61,32 @@ function decode(r) {
 		|| !r.rounds.every(round => record(round, ['pairs']) && Array.isArray(round.pairs)
 			&& round.pairs.length === 3 && round.pairs.every(pairOK))) return null;
 
+	// Cumulative counters may exceed this cycle's cost, never fall below it.
+	let attempts = Number(!!r.active) + Number(!!r.spare);
+	if ((!r.active && (r.spare || r.rounds.length)) ||
+		(r.manual_lock && !['manual_lock','wan_down','network_changed','stale','budget_exhausted'].includes(r.reason))) return null;
+	for (const [i, round] of r.rounds.entries()) {
+		if (i && votes(r.rounds[i - 1]) < 2) return null;
+		let gap = false, yes = 0;
+		for (const p of round.pairs) {
+			if (!p) { gap = true; continue; }
+			if (gap || yes >= 2) return null;
+			attempts += 2;
+			if (vote(p)) yes++;
+		}
+	}
+	if (r.requests_used < attempts) return null;
 	if (r.reason === 'confirmed') {
 		if (r.manual_lock || !r.active || ['verified', 'unknown'].includes(r.active.result)
 			|| r.rounds.length !== 2 || !r.rounds.every(round => votes(round) >= 2)
 			|| r.valid_for_s !== 10 || typeof r.proposal !== 'string'
 			|| !/^[a-zA-Z0-9_.-]{1,64}$/.test(r.proposal)) return null;
 	} else if (r.proposal !== null || r.valid_for_s !== 0) return null;
-	if (r.reason === 'healthy' && r.active?.result !== 'verified') return null;
+	if (r.reason === 'healthy' && (r.active?.result !== 'verified' || r.rounds.length)) return null;
 	if (r.reason === 'shared_failure' && !r.rounds.at(-1)?.pairs.every(p =>
 		p && p.every(s => !['verified', 'unknown'].includes(s.result)))) return null;
-	if (r.reason === 'manual_lock' && r.manual_lock === false) return null;
+	if (r.reason === 'wan_down' && r.active) return null;
+	if (r.reason === 'manual_lock' && (r.manual_lock === false || !r.active || r.rounds.length)) return null;
 
 	// Keep no tag, hint or user-controlled text in the display model.
 	return {
@@ -210,6 +226,12 @@ function page(root, fetchStatus) {
 		if (!d) throw new Error('Invalid report');
 		if (d.reason === 'no_snapshot') {
 			empty('No observation yet', 'Check that the monitor is enabled and has completed a cycle.');
+			return;
+		}
+		// Repeated reads of the same snapshot only need the age and expiry updated.
+		if (data && d.stamp === data.stamp && d.sequence === data.sequence &&
+			JSON.stringify(d) === JSON.stringify(data)) {
+			tick();
 			return;
 		}
 		data = d;

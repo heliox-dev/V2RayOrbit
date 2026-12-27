@@ -1,0 +1,35 @@
+name: Check published Windows archive
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  defender:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Scan the original x64 ZIP and executable without launching them
+        shell: powershell
+        run: |
+          $zip = "V2RayOrbit-0.1.0-alpha.1-windows-x64.zip"
+          Invoke-WebRequest "https://github.com/heliox-dev/V2RayOrbit/releases/download/v0.1.0-alpha.1/$zip" -OutFile $zip -UseBasicParsing
+          if ((Get-FileHash $zip).Hash -ne 'adfde4800a65be69355a31383f6df3d3b5e7d886007a51d21b14beff36ea3606') { throw 'Archive mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath sample
+          ./release/scan.ps1 -Files @($zip, 'sample/v2rayorbit.exe')
+  clamav:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Independently scan the original release
+        run: |
+          zip=V2RayOrbit-0.1.0-alpha.1-windows-x64.zip
+          curl -fsSL --retry 3 "https://github.com/heliox-dev/V2RayOrbit/releases/download/v0.1.0-alpha.1/$zip" -o "$zip"
+          echo "adfde4800a65be69355a31383f6df3d3b5e7d886007a51d21b14beff36ea3606  $zip" | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam
+          clamscan --infected "$zip"

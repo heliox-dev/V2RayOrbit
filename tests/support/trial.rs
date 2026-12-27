@@ -417,7 +417,7 @@ pub fn exercise(core: &mut Core, current: u16, a: &Responder, b: &Responder, cfg
                 () = cancelled.notified() => None,
             };
             assert_eq!(result, expected, "{case:?}");
-            assert_eq!(session.suspended(), matches!(result, None | Some(StateUnknown)));
+            assert_eq!(session.suspended(), matches!(result, None | Some(StateUnknown | SelectionChanged)));
             let lab = session.control_mut();
             assert_eq!(lab.writes, ["node-b", ""][..writes], "{case:?}");
             assert_eq!(lab.readback().await.as_deref(), Some(selected), "{case:?}");

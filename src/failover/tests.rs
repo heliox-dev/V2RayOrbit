@@ -338,3 +338,29 @@ fn dropping_at_each_boundary_suspends_without_implicit_writes() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_takeover_requires_explicit_reconciliation() {
+    let mut s = Session::new(Fake {
+        takeover: true,
+        ..Fake::new()
+    });
+    assert_eq!(s.run(trial(s.control.now)).await, SelectionChanged);
+    assert!(s.suspended());
+    assert!(!s.reconcile().await);
+    s.control.selected.clear();
+    assert!(s.reconcile().await);
+}
+
+#[tokio::test]
+async fn expiry_cannot_mask_replaced_core() {
+    let now = Instant::now();
+    let mut session = Session::new(Fake {
+        now: now + TTL,
+        restart: Some(0),
+        ..Fake::new()
+    });
+    assert_eq!(session.run(trial(now)).await, StateUnknown);
+    assert!(session.suspended());
+    assert!(session.control.events.is_empty());
+}

@@ -1,7 +1,8 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=v2rayorbit
-PKG_VERSION:=0.1.0
+# Match Cargo.toml. Prereleases sort before the final version in both package managers.
+PKG_VERSION:=0.1.0$(if $(CONFIG_USE_APK),_,~)alpha1
 PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 
@@ -19,14 +20,28 @@ define Package/v2rayorbit/conffiles
 /etc/v2rayorbit.json
 endef
 
+# rpcd only discovers executable plugins when it starts or reloads.
+define Package/v2rayorbit/postinst
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] || /etc/init.d/rpcd reload || :
+endef
+
+define Package/v2rayorbit/postrm
+#!/bin/sh
+[ -n "$${IPKG_INSTROOT}" ] || /etc/init.d/rpcd reload || :
+endef
+
+# The stage tool records the float ABI of ARM binaries in the directory name.
+STAGE:=$(CURDIR)/stage/$(ARCH)$(if $(filter arm,$(ARCH)),$(if $(CONFIG_SOFT_FLOAT),-soft,-hard))
+
 # Use the Rust stage example to prepare a local static binary for this SDK.
 # Do not let the SDK strip an already stripped, statically linked executable.
 STRIP:=:
 RSTRIP:=:
 define Build/Prepare
 	$(INSTALL_DIR) $(PKG_BUILD_DIR)
-	test -s $(CURDIR)/stage/$(ARCH)/v2rayorbit
-	$(CP) $(CURDIR)/stage/$(ARCH)/v2rayorbit $(PKG_BUILD_DIR)/
+	test -s $(STAGE)/v2rayorbit
+	$(CP) $(STAGE)/v2rayorbit $(PKG_BUILD_DIR)/
 	$(CP) $(CURDIR)/stage/monitor.json $(PKG_BUILD_DIR)/
 endef
 

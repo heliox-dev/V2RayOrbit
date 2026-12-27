@@ -88,6 +88,11 @@ impl Trial {
 
     async fn execute(self, control: &mut impl Control) -> Outcome {
         use Outcome::*;
+        // A slow restart can also exhaust the decision TTL. Loss of the
+        // original child still requires reconciliation, even when expired.
+        if !control.owns(&self.inputs) {
+            return StateUnknown;
+        }
         if !self.valid(control) {
             return Blocked;
         }
@@ -156,7 +161,7 @@ impl<C: Control> Session<C> {
         // Arm before polling. Dropping the future must leave the session closed.
         self.suspended = true;
         let result = trial.execute(&mut self.control).await;
-        self.suspended = result == Outcome::StateUnknown;
+        self.suspended = matches!(result, Outcome::StateUnknown | Outcome::SelectionChanged);
         result
     }
 

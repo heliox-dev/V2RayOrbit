@@ -174,3 +174,73 @@ fn missing_pairs_never_vote() {
     assert!(!Round::default().confirmed());
     assert!(!Round::default().all_failed())
 }
+
+#[test]
+fn rejects_ambiguous_or_unusable_hosts() {
+    for name in [
+        "a..test",
+        "-bad.test",
+        ".test",
+        "bad_.test",
+        "a.test..",
+        "a..",
+        &format!("{}.test", "a".repeat(64)),
+    ] {
+        let mut cfg = example();
+        cfg.targets[0] = format!("https://{name}/ok");
+        assert!(cfg.validate().is_err(), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn no_budget_never_opens_an_observatory_connection() {
+    let sink = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    sink.set_nonblocking(true).unwrap();
+    let mut cfg = example();
+    cfg.api_port = Some(sink.local_addr().unwrap().port());
+    cfg.request_limit = 0;
+    let r = super::monitor::Monitor::new(&cfg)
+        .unwrap()
+        .cycle(&cfg)
+        .await;
+    assert_eq!(r.reason, BudgetExhausted);
+    assert_eq!(
+        sink.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn reject_ambiguous_wan_state() {
+    let path = std::env::temp_dir().join(format!("wan-state-{}", std::process::id()));
+    let mut cfg = example();
+    cfg.wan_file = Some(path.clone());
+    for state in [
+        "up first\ndown\n",
+        "up a\0b",
+        "up a b",
+        &format!("up {}", "x".repeat(1024)),
+    ] {
+        std::fs::write(&path, state).unwrap();
+        assert!(super::monitor::epoch(&cfg).is_none());
+    }
+    std::fs::write(&path, "up foo-1\n").unwrap();
+    assert!(super::monitor::epoch(&cfg).is_some());
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn bounded_input_and_failed_publication_preserve_files() {
+    let dir = std::env::temp_dir().join(format!("orbit-limits-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("input");
+    std::fs::write(&path, b"12345").unwrap();
+    assert!(super::config::read_bounded(&path, 4).is_err());
+    assert_eq!(super::config::read_bounded(&path, 5).unwrap(), b"12345");
+    assert!(super::publish(dir.to_str().unwrap(), "{}").is_err());
+    assert!(
+        !std::path::Path::new(&format!("{}.{}.tmp", dir.display(), std::process::id())).exists()
+    );
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}

@@ -30,13 +30,37 @@ pub struct Report {
 pub fn epoch(cfg: &Config) -> Option<String> {
     match &cfg.wan_file {
         None => Some("up standalone".into()),
-        Some(file) => std::fs::read_to_string(file)
-            .ok()
-            .filter(|s| s.starts_with("up ") && !s[3..].trim().is_empty()),
+        Some(file) => {
+            use std::io::Read;
+            let mut buf = [0; 257];
+            let mut input = std::fs::File::open(file).ok()?;
+            let mut n = 0;
+            while n < buf.len() {
+                let size = input.read(&mut buf[n..]).ok()?;
+                if size == 0 {
+                    break;
+                }
+                n += size;
+            }
+            if n == buf.len() {
+                return None;
+            }
+            let line = std::str::from_utf8(&buf[..n]).ok()?;
+            let token = line.strip_suffix('\n').unwrap_or(line);
+            let token = token
+                .strip_suffix('\r')
+                .unwrap_or(token)
+                .strip_prefix("up ")?;
+            (!token.is_empty() && token.bytes().all(|b| b.is_ascii_graphic()))
+                .then(|| line.to_owned())
+        }
     }
 }
 
 async fn changed(cfg: &Config, initial: &Option<String>) {
+    if cfg.wan_file.is_none() {
+        return std::future::pending().await;
+    }
     loop {
         tokio::time::sleep(Duration::from_millis(200)).await;
         if &epoch(cfg) != initial {
@@ -151,15 +175,25 @@ impl Monitor {
             valid_for_s: 0,
         };
         self.sequence += 1;
-        if generation.is_some() {
+        if generation.is_some() && self.budget.used >= self.budget.limit {
+            r.reason = Reason::BudgetExhausted;
+        } else if generation.is_some() {
             let limit = Duration::from_millis(cfg.timeout_ms * 7 + 6500);
             r.reason = tokio::select! {
                 _=changed(cfg,&generation)=>Reason::NetworkChanged,
                 outcome=tokio::time::timeout(limit,async {
-                    let (result,hints)=tokio::join!(self.sweep(cfg,&mut r),xray::hints(cfg));
-                    r.hints=hints;
-                    result
-                })=>outcome.unwrap_or(Reason::Stale),
+                    // Optional hints may finish alongside probes, never delay a decision.
+                    let mut sweep = std::pin::pin!(self.sweep(cfg,&mut r));
+                    tokio::select! {
+                        biased;
+                        result = &mut sweep => (result, None),
+                        hints = xray::hints(cfg) => (sweep.await, hints),
+                    }
+                })=> {
+                    let (reason, hints) = outcome.unwrap_or((Reason::Stale,None));
+                    r.hints = hints;
+                    reason
+                },
             };
             if epoch(cfg) != generation {
                 r.reason = Reason::NetworkChanged

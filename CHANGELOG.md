@@ -2,8 +2,20 @@
 
 ## Unreleased
 
+- Reduce the monitor footprint with full link-time optimization. Remove optional Observatory waits from the decision path and skip them at zero budget.
+- Bound configuration, CA, WAN and status inputs. Load the private CA once, validate DNS labels and publish owner-only status files.
+- Suspend the trial session on takeover or changed child identity, including simultaneous expiry. Start restoration on lease expiry during a primary round.
+- Reject inconsistent LuCI evidence and keep identical report tables in place. See the [combined measurements](docs/audit.md).
+
 - Add an optional read-only LuCI page under Services → V2RayOrbit. Version 1 reports include the manual lock, cycle duration and remaining request budget.
 
+- Fix release IPKs that installed without the rpcd status method because the archive had no directory entries.
+- Restart an enabled monitor after a package upgrade. Release packages now carry the same install and removal scripts as SDK packages.
+- Reload rpcd after installation and removal, so the status method appears without a reboot.
+- Remove the last report when a reload finds the service disabled or its configuration invalid.
+- Label SDK packages with the alpha version from Cargo.toml. Earlier SDK builds were labelled 0.1.0, so package managers treat this version as a downgrade. Remove the old package first.
+- Reject ARM binaries without EABI5 and stage hard-float and soft-float builds separately.
+- Add a package lab that tests installation, service behavior, upgrades, removal and resource use in disposable OpenWrt guests.
 - Add a separate lab recovery guard with bounded leases, ownership checks, a manual freeze and verified return to the primary. Exercise worker loss under procd on a disposable OpenWrt image.
 
 - Bind each disposable Xray trial to a fresh confirmation, the original inputs and one child process. Suspend trials after cancellation or uncertain readback. The installed monitor stays read-only.

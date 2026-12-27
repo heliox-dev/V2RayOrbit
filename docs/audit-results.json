@@ -1,0 +1,131 @@
+{
+  "base": "aa5433d",
+  "code": "3c9eb21",
+  "platform": "QEMU x86-64 OpenWrt 24.10.5, 256 MiB, Xray 26.12.22, local responders",
+  "resources": {
+    "before": {
+      "binary_bytes": 3431680,
+      "loopback_bytes": 6132952,
+      "lowest_available_kib": 141148,
+      "minutes": 120,
+      "monitor_cpu_percent": 0.30097211059860546,
+      "monitor_peak_rss_kib": 3220,
+      "monitor_requests": 836,
+      "oom_kills": 0,
+      "profile": "fast",
+      "reasons": {
+        "healthy": 115,
+        "shared_failure": 5
+      },
+      "restarts": 0,
+      "user_requests_answered": 120,
+      "wan_bytes": 2972,
+      "xray_cpu_percent": 0.08652774574597544,
+      "xray_peak_rss_kib": 36600,
+      "ipk_bytes": 1507482,
+      "binary_sha256": "ac269ab6286d44aecf77911495e553f4fec062795b9debe00cfa845efe7d462d"
+    },
+    "after": {
+      "binary_bytes": 2700384,
+      "loopback_bytes": 6131516,
+      "lowest_available_kib": 141132,
+      "minutes": 120,
+      "monitor_cpu_percent": 0.3001387796712216,
+      "monitor_peak_rss_kib": 2652,
+      "monitor_requests": 836,
+      "oom_kills": 0,
+      "profile": "fast",
+      "reasons": {
+        "healthy": 115,
+        "shared_failure": 5
+      },
+      "restarts": 0,
+      "user_requests_answered": 120,
+      "wan_bytes": 2908,
+      "xray_cpu_percent": 0.0861110798353038,
+      "xray_peak_rss_kib": 36888,
+      "ipk_bytes": 1337383,
+      "binary_sha256": "5d93faa4281bdfcf889fca7cf683eea059c7706d344702c20e49a1e538923621"
+    }
+  },
+  "latency_ms": {
+    "healthy": {
+      "before": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2,
+        3,
+        3
+      ],
+      "after": [
+        2,
+        3,
+        3,
+        2,
+        3,
+        3,
+        3,
+        2,
+        2,
+        3
+      ]
+    },
+    "silent": {
+      "before": [
+        801,
+        801,
+        801,
+        801,
+        801,
+        801,
+        801,
+        802,
+        801,
+        801
+      ],
+      "after": [
+        5,
+        3,
+        4,
+        2,
+        2,
+        2,
+        3,
+        3,
+        3,
+        2
+      ]
+    },
+    "confirmed": {
+      "before": [
+        1017,
+        1016,
+        1017,
+        1015,
+        1017,
+        1016,
+        1017,
+        1014,
+        1016,
+        1017
+      ],
+      "after": [
+        1014,
+        1015,
+        1016,
+        1016,
+        1021,
+        1017,
+        1015,
+        1014,
+        1017,
+        1015
+      ]
+    }
+  }
+}

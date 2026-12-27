@@ -1,9 +1,12 @@
 pub mod recovery;
+#[cfg(target_os = "linux")]
+pub mod service;
 pub mod trial;
 use rustls::{
     ServerConfig, ServerConnection, StreamOwned,
     pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
+use serde_json::{Value, json};
 use std::{
     env, fs,
     io::{self, BufRead, BufReader, Read, Write},
@@ -111,7 +114,7 @@ impl<'a> Core<'a> {
             process,
             instance: 1,
         };
-        let ready = (0..100).any(|_| {
+        let ready = (0..400).any(|_| {
             assert!(core.alive(), "Xray exited");
             if TcpStream::connect((HOST, api)).is_ok() {
                 return true;
@@ -167,6 +170,41 @@ impl<'a> Core<'a> {
         let row = lines.next().unwrap().trim_start();
         row.strip_prefix('1').unwrap().trim().to_owned()
     }
+}
+
+/// Two direct Xray paths to separate responders, with a pinned probe inbound for each.
+pub fn two_paths(
+    root: &Path,
+    [api, first, second, current]: [u16; 4],
+    a: &Responder,
+    b: &Responder,
+    group: &str,
+) -> (Value, Value) {
+    let cfg = json!({
+        "api_port":api,"active_inbound":"current","balancer":group,
+        "active":{"socks_port":first,"inbound":"probe-a","outbound":"node-a"},
+        "spare":{"socks_port":second,"inbound":"probe-b","outbound":"node-b"},
+        "ca_file":root.join("ca.pem"),"timeout_ms":1000,
+        "targets":NAMES.map(|n|format!("https://{n}/ready"))
+    });
+    let core = json!({
+        "log":{"loglevel":"warning"},
+        "api":{"tag":"api","listen":format!("{HOST}:{api}"),"services":["RoutingService","ObservatoryService"]},
+        "observatory":{"subjectSelector":["node-a"],"probeURL":format!("https://{HOST}:{}/",a.port),"probeInterval":"60s"},
+        "inbounds":([(first,"probe-a"),(second,"probe-b"),(current,"current")].map(|(port,tag)|json!({
+            "listen":HOST,"port":port,"protocol":"socks","tag":tag,"settings":{"auth":"noauth","udp":false}
+        }))),
+        "outbounds":([("node-a",a.port),("node-b",b.port)].map(|(tag,port)|json!({
+            "tag":tag,"protocol":"freedom","settings":{"redirect":format!("{HOST}:{port}")}
+        }))),
+        "routing":{"balancers":[{"tag":group,"selector":["node-"],
+            "strategy":{"type":"leastPing"},"fallbackTag":"node-a"}],"rules":[
+            {"type":"field","inboundTag":["current"],"balancerTag":group},
+            {"type":"field","inboundTag":["probe-a"],"outboundTag":"node-a"},
+            {"type":"field","inboundTag":["probe-b"],"outboundTag":"node-b"}
+        ]}
+    });
+    (cfg, core)
 }
 
 pub fn certificates(root: &Path) -> Arc<ServerConfig> {

@@ -1,6 +1,22 @@
 use reqwest::Url;
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::io::{self, Read};
+
+pub const CONFIG_BYTES: usize = 64 * 1024;
+
+pub fn read_bounded(path: &std::path::Path, max: usize) -> io::Result<Vec<u8>> {
+    let file = std::fs::File::open(path)?;
+    let size = file.metadata()?.len();
+    if size > max as u64 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut bytes = Vec::with_capacity(size as usize);
+    file.take(max as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > max {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(bytes)
+}
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Deserialize, Debug, Default)]
@@ -102,22 +118,38 @@ impl Config {
         if !(250..=10000).contains(&self.timeout_ms) || self.request_limit > 100_000 {
             return Err("timeout_ms must be 250..10000 and request_limit at most 100000");
         }
-        let mut hosts = HashSet::new();
+        let mut hosts = Vec::with_capacity(self.targets.len());
         for t in &self.targets {
             let url = Url::parse(t).map_err(|_| "invalid target URL")?;
             let host = url.domain().ok_or("targets must have DNS names")?;
+            // URL parsing normalizes case and IDNA but accepts empty DNS labels.
+            let name = host.strip_suffix('.').unwrap_or(host);
+            if name.len() > 253
+                || name.split('.').any(|label| {
+                    label.is_empty()
+                        || label.len() > 63
+                        || label.starts_with('-')
+                        || label.ends_with('-')
+                        || !label
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                })
+            {
+                return Err("invalid target hostname");
+            }
             if url.scheme() != "https"
                 || !url.username().is_empty()
                 || url.password().is_some()
                 || url.fragment().is_some()
                 || url.query().is_some()
                 || url.port() == Some(0)
-                || !hosts.insert(host.trim_end_matches('.').to_ascii_lowercase())
+                || hosts.iter().any(|h: &String| h == name)
             {
                 return Err(
                     "use three distinct HTTPS hosts without credentials, queries or fragments",
                 );
             }
+            hosts.push(name.to_owned());
         }
         Ok(())
     }

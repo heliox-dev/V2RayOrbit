@@ -18,6 +18,13 @@ fn supervised_recovery() {
     recovery::run();
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "changes packages and services on a disposable OpenWrt guest"]
+fn installed_service() {
+    service::run();
+}
+
 #[test]
 #[ignore = "set XRAY_BIN to an official Xray executable and install OpenSSL 3"]
 fn loopback() {
@@ -30,30 +37,7 @@ fn loopback() {
     let reserved = [(); 4].map(|_| TcpListener::bind((HOST, 0)).unwrap());
     let [api, first, second, current] = reserved.each_ref().map(|s| s.local_addr().unwrap().port());
     let group = format!("lab-{}-{api}", std::process::id());
-    let cfg = json!({
-        "api_port":api,"active_inbound":"current","balancer":group,
-        "active":{"socks_port":first,"inbound":"probe-a","outbound":"node-a"},
-        "spare":{"socks_port":second,"inbound":"probe-b","outbound":"node-b"},
-        "ca_file":root.join("ca.pem"),"timeout_ms":1000,
-        "targets":NAMES.map(|n|format!("https://{n}/ready"))
-    });
-    let core = json!({
-        "log":{"loglevel":"warning"},
-        "api":{"tag":"api","listen":format!("{HOST}:{api}"),"services":["RoutingService","ObservatoryService"]},
-        "observatory":{"subjectSelector":["node-a"],"probeURL":format!("https://{HOST}:{}/",a.port),"probeInterval":"60s"},
-        "inbounds":([(first,"probe-a"),(second,"probe-b"),(current,"current")].map(|(port,tag)|json!({
-            "listen":HOST,"port":port,"protocol":"socks","tag":tag,"settings":{"auth":"noauth","udp":false}
-        }))),
-        "outbounds":([("node-a",a.port),("node-b",b.port)].map(|(tag,port)|json!({
-            "tag":tag,"protocol":"freedom","settings":{"redirect":format!("{HOST}:{port}")}
-        }))),
-        "routing":{"balancers":[{"tag":group,"selector":["node-"],
-            "strategy":{"type":"leastPing"},"fallbackTag":"node-a"}],"rules":[
-            {"type":"field","inboundTag":["current"],"balancerTag":group},
-            {"type":"field","inboundTag":["probe-a"],"outboundTag":"node-a"},
-            {"type":"field","inboundTag":["probe-b"],"outboundTag":"node-b"}
-        ]}
-    });
+    let (cfg, core) = two_paths(root, [api, first, second, current], &a, &b, &group);
     let path = root.join("core.json");
     let conf = root.join("monitor.json");
     let state = root.join("state.json");
@@ -93,6 +77,18 @@ fn loopback() {
     assert_eq!(result["spare"]["result"], "verified");
     assert_eq!(a.hits(), [NAMES[0]]);
     assert_eq!(a.hits(), b.hits());
+    // Reachable TCP socket, no gRPC replies. A healthy cycle must not wait
+    // out the 800 ms hint deadline. Measure the excess over the slower probe.
+    let silent = TcpListener::bind((HOST, 0)).unwrap();
+    let result = case(
+        "silent observatory",
+        "healthy",
+        json!({"api_port":silent.local_addr().unwrap().port()}),
+    );
+    let probe_ms = ["active", "spare"].map(|p| result[p]["elapsed_ms"].as_u64().unwrap());
+    assert!(result["hints"].is_null());
+    assert!(result["duration_ms"].as_u64().unwrap() < probe_ms[0].max(probe_ms[1]) + 500);
+    drop(silent);
     a.set([503; 3]);
     let result = case("verified spare", "confirmed", json!({}));
     assert_eq!(result["rounds"].as_array().unwrap().len(), 2);
@@ -100,7 +96,7 @@ fn loopback() {
     assert_eq!(result["hints"][0]["alive"], false, "{result}");
     println!("passed native observatory");
     assert_eq!(a.hits(), b.hits());
-    assert_eq!(a.hits().len(), 6);
+    assert_eq!(a.hits().len(), 7);
     case("no route API", "route_unknown", json!({"api_port":null}));
     case(
         "no active binding",

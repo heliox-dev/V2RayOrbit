@@ -3,7 +3,14 @@ case "$1" in
     list) echo '{"status":{}}' ;;
     call)
         [ "$2" = status ] || exit 1
-        cat /var/run/v2rayorbit/status.json 2>/dev/null || echo '{"reason":"no_snapshot"}'
+        # Read through a single descriptor so a concurrent rename cannot change the size check.
+        snapshot=/var/run/v2rayorbit/status.json
+        if [ -f "$snapshot" ] && data="$(dd if="$snapshot" bs=8193 count=1 2>/dev/null)" &&
+           [ -n "$data" ] && [ "${#data}" -le 8192 ]; then
+            printf '%s\n' "$data"
+        else
+            echo '{"reason":"no_snapshot"}'
+        fi
         ;;
     *) exit 1 ;;
 esac

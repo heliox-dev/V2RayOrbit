@@ -10,6 +10,16 @@ pub struct Probes {
 }
 impl Probes {
     pub fn new(cfg: &Config) -> Result<Self, &'static str> {
+        // Both probes must use the same trust snapshot even during a CA rotation.
+        let ca = cfg
+            .ca_file
+            .as_ref()
+            .map(|path| {
+                let pem =
+                    crate::config::read_bounded(path, 512 * 1024).map_err(|_| "cannot read CA")?;
+                Certificate::from_pem(&pem).map_err(|_| "invalid CA")
+            })
+            .transpose()?;
         let client = |port: u16| {
             let proxy =
                 Proxy::all(format!("socks5h://127.0.0.1:{port}")).map_err(|_| "invalid proxy")?;
@@ -21,12 +31,10 @@ impl Probes {
                 .retry(reqwest::retry::never())
                 .http1_only()
                 .timeout(Duration::from_millis(cfg.timeout_ms));
-            if let Some(path) = &cfg.ca_file {
-                let pem = std::fs::read(path).map_err(|_| "cannot read CA")?;
-                let root = Certificate::from_pem(&pem).map_err(|_| "invalid CA")?;
+            if let Some(root) = &ca {
                 builder = builder
                     .tls_built_in_root_certs(false)
-                    .add_root_certificate(root);
+                    .add_root_certificate(root.clone());
             }
             builder
                 .build()

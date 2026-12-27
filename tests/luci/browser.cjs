@@ -90,6 +90,9 @@ async function test(browser) {
 	}
 	const good = reports.find(r => r.reason === 'confirmed');
 	await refresh(good);
+	await page.evaluate(() => { window.savedTable = document.querySelector('table'); });
+	await refresh(good);
+	assert(await page.evaluate(() => savedTable === document.querySelector('table')));
 	assert.deepEqual(await page.locator('.orbit-count').allTextContents(), ['2 spare votes', '2 spare votes']);
 	assert.equal(await page.textContent('tbody tr:last-child td:first-of-type'), 'Not attempted');
 	await page.setViewportSize({ width: 1280, height: 900 });
@@ -104,6 +107,7 @@ async function test(browser) {
 	unknown.rounds[0].pairs[0][0].result = 'unknown';
 	for (const invalid of [false, [], 'invalid', unknown, { ...good, schema_version: 2 },
 		{ ...good, reason: 'constructor' }, { ...good, manual_lock: true },
+		{ ...good, requests_used: 1 }, { ...reports[0], manual_lock: true },
 		{ ...good, sequence: -1 }, { ...good, proposal: '<img src=private-test-tag>' },
 		{ ...good, hints: [{}] }, { ...good, valid_for_s: 11 },
 		{ ...good, rounds: Array(500).fill(good.rounds[0]) },

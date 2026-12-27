@@ -19,7 +19,7 @@ The [recovery module](../../src/recovery.rs) implements pure transitions beside 
 | Restoring | Failure, operator stop or expired lease | Compare identity and live target before restoring the known baseline. |
 | Suspended | Unknown state, unexpected writer or failed reset | Stop new writes, surface the reason and require reconciliation. |
 
-For a proxy-only group, reject direct, management, unknown and unapproved outbounds including implicit fallback. A selection with the same tag cannot prove who issued it. Require a dedicated group. Disable control if other writers cannot be excluded.
+For a proxy-only group, reject direct, management, unknown and unapproved outbounds including implicit fallback. When a lease expires during a primary round, enter restoration even if the primary failed the round. The guard must still check live ownership before clearing. A selection with the same tag cannot prove who issued it. Require a dedicated group. Disable control if other writers cannot be excluded.
 
 ## P3.2 Build a separate recovery guard
 

@@ -1,6 +1,8 @@
 # Verification record · 0.1.0-alpha.1
 
-The [Phase 2](#phase-2-trial) and [Phase 3](#phase-3-recovery) runs used Windows x86-64, Rust 1.101.0, GNU tools, OpenSSL 3.5.7 and the locked dependencies. Phase 3 also ran in an emulated OpenWrt guest. This is a development record. It does not certify performance on a router.
+See the [combined Phase 1–5 review](audit.md) and [raw comparison](audit-results.json) for the latest local results. The table and sections below are historical records of earlier builds. The earlier guest matrix has not been repeated in full on this revision.
+
+The [Phase 2](#phase-2-trial), [Phase 3](#phase-3-recovery) and [Phase 4](#phase-4-packages) runs used Windows x86-64, Rust 1.101.0, GNU tools, OpenSSL 3.5.7 and the locked dependencies. Phases 3 and 4 also ran in emulated OpenWrt guests. This is a development record. It does not certify performance on a router.
 
 | Area | Result |
 | --- | --- |
@@ -8,13 +10,15 @@ The [Phase 2](#phase-2-trial) and [Phase 3](#phase-3-recovery) runs used Windows
 | Monitor unit suite | 27 passed, including enumeration of 729 single-round combinations |
 | Trial policy | 10 passed, including expiry, takeover, reconciliation and cancellation |
 | Recovery policy and journal | 7 passed, including stale acknowledgements, hold time and ownership conflicts |
-| SDK staging tests | 3 passed, including rejection of incompatible headers and existing destinations |
+| SDK staging tests | 5 passed, including ARM EABI5, float ABI, recipe version and existing destinations |
 | Xray Windows x86-64 26.11.9 | 20 monitor, 28 trial and 25 recovery cases passed |
 | Xray Windows x86-64 26.12.22 | 20 monitor, 28 trial and 25 recovery cases passed |
 | OpenWrt 24.10.5 x86-64 under QEMU, Xray 26.12.22 | 25 recovery cases passed with procd |
 | Static release builds | aarch64-unknown-linux-musl, armv7-unknown-linux-musleabihf, x86_64-unknown-linux-musl |
-| SDK staging | Three locally built binaries accepted in independent package directories |
-| OpenWrt scripts | Bash POSIX syntax checks and RPC method listing passed |
+| SDK and release packages | IPK and APK builds for x86-64, AArch64 and ARMv7 hard-float on 24.10.5 and 25.12.1 |
+| OpenWrt scripts | POSIX syntax checks and RPC method listing passed |
+| Package lifecycle | Twelve disposable guests passed install, boot, service, autostart, replace and remove |
+| Resource day runs | 22 instruction-counted 24-hour guests completed with no OOM or monitor restart |
 
 ## Reproduction and limits
 
@@ -33,7 +37,7 @@ The two upstream Windows ZIP digests were checked before extraction.
 | 26.11.9 | 1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d |
 | 26.12.22 | 911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d |
 
-Linux binaries were cross-compiled and checked for expected ELF machine and lack of an interpreter. The initial workflow ran the Linux x86-64 lab, built all three Linux targets and exercised SDK staging. Actual OpenWrt SDK package compilation, device installation and the packaged monitor's procd and rpcd lifecycle remain unverified. No physical router, Iranian access line or 24-hour resource benchmark was available. No relative performance or compatibility guarantee follows from these checks.
+Linux binaries were cross-compiled and checked for expected ELF machine and lack of an interpreter. The initial workflow ran the Linux x86-64 lab, built all three Linux targets and exercised SDK staging. [Phase 4](#phase-4-packages) compiled those binaries with the matching OpenWrt SDKs and exercised the packaged service in disposable guests. No physical router or Iranian access line was available. The 24-hour figures use an instruction-counted virtual clock and cannot replace a measurement on a router. No relative performance or compatibility guarantee follows from these checks.
 
 ## Phase 2 trial
 
@@ -112,6 +116,92 @@ These are individual lab observations. With both workers stopped, the fixture de
 
 **Remaining risk** — The live supervisor retains the child handle and knows about the injected same-tag writer. A real shared Xray API cannot prove that identity. Without the live owner, guard or readable matching state, an override may survive indefinitely. The guard reports uncertainty and stops. [Freeze and rollback](recovery-lab.md#freeze-stop-and-rollback) apply only to the disposable fixture. Persistent control remains disabled.
 
+## Phase 4 packages
+
+Local run on 2026-12-27 on the uncommitted `phase4/openwrt-packages` tree, merging `5f66c464ef3b10727d134241c530514583dbd84a` from main onto `6971b77`. Formatting, Clippy with warnings denied on Windows and on `x86_64-unknown-linux-musl`, all 49 ordinary tests, five release-packager tests, sample configuration validation and Git whitespace checks passed. Both Windows cores again passed the ignored monitor, trial and recovery suite. The installed monitor remains read-only.
+
+The [package lab](package-lab.md) used QEMU 11.2.0. Lifecycle guests for x86-64 used WHPX. ARM guests and every resource run used TCG. Official images and SDKs were checked against the published SHA-256 sums.
+
+| Input | SHA-256 |
+| --- | --- |
+| openwrt-24.10.5-x86-64-generic-ext4-combined.img.gz | 5b854a7a2909a0b21887ba9be773b0964eb28fef81d6b8399d32a0f270a5d8ff |
+| openwrt-24.10.5-armsr-armv8-generic-ext4-combined-efi.img.gz | 3eadf606e6697fb25f3d94e218d7dd70b2b1056895f68f3080307bf92bd97729 |
+| openwrt-24.10.5-armsr-armv7-generic-ext4-combined-efi.img.gz | 43fd4cdc9f94ea91bb78fd65177e707e303ed3eba38456c97dc7049109e65165 |
+| openwrt-25.12.1-x86-64-generic-ext4-combined.img.gz | abf689b487cf994c42020bd8b94d23b58af0f8f0606f6cae6979e95a6cf6605b |
+| openwrt-25.12.1-armsr-armv8-generic-ext4-combined-efi.img.gz | 43e04e13c03b191f666a64bf4a601fa7645bc7aacaca3a580b1b6f5394c74de3 |
+| openwrt-25.12.1-armsr-armv7-generic-ext4-combined-efi.img.gz | 2bbe4d2c26c4035a50eccd61a23e0625dd4d8913c301e9793a4c2ead863a3b41 |
+| openwrt-sdk-24.10.5-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst | d3e8ea62fc1c12f93a9c808c2ef4c01b6e149ee240bcd5a74d15bebcbc385bdd |
+| openwrt-sdk-24.10.5-armsr-armv8_gcc-13.3.0_musl.Linux-x86_64.tar.zst | 62871a2598677081555a127c89a9d2fcb8ef8b42bd1f989104365be4f79c32b1 |
+| openwrt-sdk-24.10.5-armsr-armv7_gcc-13.3.0_musl_eabi.Linux-x86_64.tar.zst | f978816eaae1368c22921b8aac579bb22c5ba63cd7905bf8227a652f9928c83b |
+| openwrt-sdk-25.12.1-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst | 66ba9b8fecbd192c5c8080bc12c1617e09218397315aa38e571b09f5875b9bee |
+| openwrt-sdk-25.12.1-armsr-armv8_gcc-14.3.0_musl.Linux-x86_64.tar.zst | 7107f74bf57c01be092ea4d952d3f6fac6eae1da97bdc564280b890488820b3d |
+| openwrt-sdk-25.12.1-armsr-armv7_gcc-14.3.0_musl_eabi.Linux-x86_64.tar.zst | d7637ec5810f9fa522562d533aa65f8cd4215725530181e075c1172dc9984f83 |
+
+| Binary | Bytes | SHA-256 | ELF |
+| --- | ---: | --- | --- |
+| x86_64-unknown-linux-musl | 3430848 | 8dfee5421ea4f3fd420cf5e5211201713f5d91ebd8540514dd6e529d42d5da8f | ELF64 LSB, machine 62, no interpreter |
+| aarch64-unknown-linux-musl | 2889080 | 267905522636d37bef6fa7a3490042ea5daffd8e00f95642e381acf4d7981422 | ELF64 LSB, machine 183, no interpreter |
+| armv7-unknown-linux-musleabihf | 2537900 | b648b62cc50b6afee03e10f957366bef9cf23ceb69f22a0e0737225f479fd784 | ELF32 LSB, machine 40, EABI5 hard-float, no interpreter |
+
+24.10.5 guests reported revision r29087-d9c5716d1d and feed Xray 25.1.30. 25.12.1 guests reported revision r32768-b21cfa8f8c and feed Xray 26.11.9. Package architecture names were `x86_64`, `aarch64_generic` and `arm_cortex-a15_neon-vfpv4`. SDK packages used version `0.1.0~alpha1-r1` or `0.1.0_alpha1-r1`. Release packages used `0.1.0~alpha1-1` or `0.1.0_alpha1-r1`. Each archive kept the monitor, init script and rpcd plugin executable, left the UCI default disabled, and listed both configuration files as conffiles.
+
+| Package | SHA-256 |
+| --- | --- |
+| 24.10.5 x86-64 SDK | 7944a37ced85ea26e1c5e9818e68f33c3705d2f6ddc88e08951b62ae19e31538 |
+| 24.10.5 x86-64 release | d8307551540a607726f370b6f6ead8a656cfd5317eeae728d3a4c95013bb9813 |
+| 24.10.5 AArch64 SDK | b67b1c918d221a41eeba030832cf20cfa355842ded2edf636d05e90ab32985c4 |
+| 24.10.5 AArch64 release | e464f384fe65335e8b49dceb8b7a9856ff82cb719ef629f1e07892b6cba7fd77 |
+| 24.10.5 ARMv7 SDK | c52951684dbe3843973003a2d8995822b79f7ac057bec124dbf6378d7f7ed75b |
+| 24.10.5 ARMv7 release | 9c4e95c6e9aa0d15a13fedc38b8ec9285002949a24835583c8dbeba97a8b8707 |
+| 25.12.1 x86-64 SDK | 2878ef72c33c7bec5aea869acac2d9597d78d0a8a3a052a12dc4f205e7960662 |
+| 25.12.1 x86-64 release | 421905d4d1ea6bfaadf20a44db352777ac7a08ea2e7f840e0bd5617969f07459 |
+| 25.12.1 AArch64 SDK | 74893e3fc6a15547378871051f6e9cd22a351db588afc6ed411a6969e286e054 |
+| 25.12.1 AArch64 release | 03bb1003ea3675a8fb1c4b85d9f6249241c60bf73ef37b97b9a622d31f5b9386 |
+| 25.12.1 ARMv7 SDK | 0330eaf986cceaa163236b25f26b8210e749d8f3e630841df7d9170c60855ddb |
+| 25.12.1 ARMv7 release | 94296820b475d33e38306741659da2262dfc70cf2eba80c22f22f3806e0c84cb |
+
+| Guest | SDK lifecycle | Release lifecycle |
+| --- | --- | --- |
+| 24.10.5 x86-64 | Pass | Pass |
+| 24.10.5 armsr/armv8 | Pass | Pass |
+| 24.10.5 armsr/armv7 | Pass | Pass |
+| 25.12.1 x86-64 | Pass | Pass |
+| 25.12.1 armsr/armv8 | Pass | Pass |
+| 25.12.1 armsr/armv7 | Pass | Pass |
+
+Each passing guest observed a disabled monitor after install and reboot, rejected an invalid configuration, suppressed proposals while WAN was down, kept a single process across start and restart, ignored an unrelated LAN event, cancelled confirmation after a WAN reconnect, recovered from a crash, reloaded after a configuration edit, started after reboot when enabled, preserved edited settings across upgrade and downgrade, and left no process or runtime directory after removal. rpcd returned `no_snapshot` before the first report and a bounded status afterwards. Neighbouring `/etc/config` and `/etc/xray` files stayed unchanged. The first ARMv7 SDK lifecycle timed out while the harness waited for Xray. After the wait was lengthened, the same packages passed.
+
+The resource runs installed the SDK package, sampled once per guest minute for 1,440 minutes, sent one user request per minute through Xray, failed both paths for one hour, and reconnected WAN later in the day. CPU percentages refer to a virtual core of 500 million instructions per second. They omit cache misses and real memory latency.
+
+| Guest | Profile | Monitor peak RSS | Monitor CPU | Lowest available | Requests | Restarts | OOM |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24.10.5 x86-64 256 MiB | none | 0 KiB | 0.000% | 141636 KiB | 0 | 0 | 0 |
+| 24.10.5 x86-64 256 MiB | eco | 3224 KiB | 0.058% | 140996 KiB | 1251 | 0 | 0 |
+| 24.10.5 x86-64 256 MiB | balanced | 3268 KiB | 0.121% | 140416 KiB | 3556 | 0 | 0 |
+| 24.10.5 x86-64 256 MiB | fast | 3296 KiB | 0.167% | 139528 KiB | 5000 | 0 | 0 |
+| 24.10.5 AArch64 256 MiB | none | 0 KiB | 0.000% | 151380 KiB | 0 | 0 | 0 |
+| 24.10.5 AArch64 256 MiB | eco | 2688 KiB | 0.052% | 150784 KiB | 1251 | 0 | 0 |
+| 24.10.5 AArch64 256 MiB | balanced | 2688 KiB | 0.106% | 150440 KiB | 3556 | 0 | 0 |
+| 24.10.5 AArch64 256 MiB | fast | 2688 KiB | 0.145% | 149280 KiB | 5000 | 0 | 0 |
+| 24.10.5 AArch64 128 MiB | none | 0 KiB | 0.000% | 36420 KiB | 0 | 0 | 0 |
+| 24.10.5 AArch64 128 MiB | fast | 2688 KiB | 0.145% | 37692 KiB | 5000 | 0 | 0 |
+| 24.10.5 AArch64 512 MiB | none | 0 KiB | 0.000% | 406736 KiB | 0 | 0 | 0 |
+| 24.10.5 AArch64 512 MiB | fast | 2688 KiB | 0.145% | 404908 KiB | 5000 | 0 | 0 |
+| 24.10.5 ARMv7 256 MiB | none | 0 KiB | 0.000% | 175372 KiB | 0 | 0 | 0 |
+| 24.10.5 ARMv7 256 MiB | fast | 2688 KiB | 0.345% | 175232 KiB | 5000 | 0 | 0 |
+| 25.12.1 x86-64 256 MiB | none | 0 KiB | 0.000% | 136216 KiB | 0 | 0 | 0 |
+| 25.12.1 x86-64 256 MiB | fast | 3220 KiB | 0.165% | 137888 KiB | 5000 | 0 | 0 |
+| 25.12.1 AArch64 256 MiB | none | 0 KiB | 0.000% | 140304 KiB | 0 | 0 | 0 |
+| 25.12.1 AArch64 256 MiB | eco | 2708 KiB | 0.053% | 140528 KiB | 1251 | 0 | 0 |
+| 25.12.1 AArch64 256 MiB | balanced | 2708 KiB | 0.107% | 141308 KiB | 3556 | 0 | 0 |
+| 25.12.1 AArch64 256 MiB | fast | 2708 KiB | 0.146% | 140612 KiB | 5000 | 0 | 0 |
+| 25.12.1 ARMv7 256 MiB | none | 0 KiB | 0.000% | 175820 KiB | 0 | 0 | 0 |
+| 25.12.1 ARMv7 256 MiB | fast | 2696 KiB | 0.345% | 173076 KiB | 5000 | 0 | 0 |
+
+On the 256 MiB AArch64 design target, fast mode stayed near 2.6 MiB peak RSS and 0.15 percent of one virtual core, inside the 20 MiB and 3 percent engineering targets. Fast mode used the default 5,000-request budget and then reported `budget_exhausted` for 683 of the 1,440 samples. Eco and balanced stayed inside the same budget. Every guest answered all 1,440 user requests. Flash footprint is the packaged monitor size above, plus the small service files.
+
+MIPS and the other release-matrix architectures were not built with these SDKs or installed in a guest. Physical routers remain unverified. The installed monitor still cannot switch a path.
+
 ## Phase 5 LuCI
 
 Local run on 2026-12-27 for [the view](../openwrt/luci-app-v2rayorbit/files/v2rayorbit.js) and [tests](../tests/luci/browser.cjs) at `96991a2d4479d9460aa3e5407babb5368e2b86ea` on `phase5/luci-status`, based on `6971b77`. The ongoing Phase 4 worktree was left separate. Reproduce the checks with the [LuCI guide](luci.md#reproduce-the-checks).
@@ -133,4 +223,4 @@ No physical router, control permission, operator mutation or hardware recovery w
 
 ## Evidence still needed
 
-Use the [OpenWrt lifecycle and hardware plan](phases/04-openwrt.md) and [network validation protocol](phases/06-validation.md) for future runs. Report the exact commit, platform and test environment with each result. Keep untested combinations visible.
+Use the [network validation protocol](phases/06-validation.md) for field runs, and repeat the [package lab](package-lab.md) on a physical router before claiming hardware support. Report the exact commit, platform and test environment with each result. Keep untested combinations visible.

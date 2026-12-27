@@ -178,3 +178,10 @@ fn bounded_atomic_record_and_single_owner() {
     drop(lock);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn expired_lease_stops_even_during_a_failed_primary_round() {
+    let (mut c, lease, _, _) = active();
+    c.primary_round(lease.expires, [false; 3]).unwrap();
+    assert_eq!(c.phase(), Phase::Restoring);
+}

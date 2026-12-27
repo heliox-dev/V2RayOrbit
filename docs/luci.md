@@ -44,7 +44,7 @@ Removal deletes the menu, view, stylesheet and read group. Reload LuCI and check
 | `duration_ms` | Monotonic cycle duration before publication, rounded down to milliseconds |
 | `requests_remaining` | Unspent HTTP attempts in the monitor's current 24-hour budget window |
 
-The page accepts the original unversioned report. Missing counters and lock state appear as unknown unless the reason itself establishes a manual lock. Observatory hints may be absent. Unknown fields, invalid samples, unsupported versions and malformed proposals clear the evidence. The view accepts up to two rounds, three pairs per round, two samples per pair and a proposal tag of at most 64 ASCII tag characters. Only fixed labels and validated numbers reach the page. A report never authorizes a change.
+The page accepts the original unversioned report. Missing counters and lock state appear as unknown unless the reason itself establishes a manual lock. Observatory hints may be absent. Unknown fields, invalid samples, unsupported versions and malformed proposals clear the evidence. The view accepts up to two rounds, three pairs per round, two samples per pair and a proposal tag of at most 64 ASCII tag characters. Only fixed labels and validated numbers reach the page. A report never authorizes a change. The view rejects gaps in attempted pairs, extra pairs after a majority, impossible lock states and counters below the number of visible attempts. Repeated reads of identical evidence preserve the current table and update its age.
 
 ## Reproduce the checks
 

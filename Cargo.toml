@@ -20,7 +20,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 
 [profile.release]
 opt-level = "s"
-lto = "thin"
+lto = "fat"
 strip = true
 codegen-units = 1
 panic = "abort"

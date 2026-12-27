@@ -20,6 +20,7 @@ Start with the [roadmap](docs/roadmap.md). Each linked plan has task IDs, depend
 | Supervised recovery | [policy](src/recovery.rs), [workers](tests/support/recovery/worker.rs), [supervisor](tests/support/recovery/supervisor.rs) | Run the [recovery lab](docs/recovery-lab.md) and verify ownership, guard restart and the next request. |
 | Test environment | [integration test](tests/xray_lab.rs), [fixtures](tests/support/mod.rs) | Use the child Xray process created by the test. |
 | OpenWrt | [staging](examples/stage.rs), [recipe](openwrt/v2rayorbit/Makefile), [hooks](openwrt/v2rayorbit/files) | Stage into a new directory and check disabled defaults. |
+| Installed package | [release packager](release/package.py), [target list](release/targets.py), [guest test](tests/support/service.rs) | Run the [package lab](docs/package-lab.md) after changing hooks, packaging or the recipe. |
 
 ## Invariants
 
@@ -43,10 +44,10 @@ git diff --check
 git diff --cached --check
 ```
 
-The external integration tests are ignored in the ordinary suite. Run both explicitly for probe, policy, lifecycle, Xray, TLS or lab changes. Supply an absolute executable path for each version, one run at a time. OpenSSL 3 generates ephemeral certificates. See the [Windows instructions](README.md#reproduce-the-local-lab).
+The external integration tests are ignored in the ordinary suite. Run `loopback` and `supervised_recovery` explicitly for probe, policy, lifecycle, Xray, TLS or lab changes. Supply an absolute executable path for each version, one run at a time. OpenSSL 3 generates ephemeral certificates. See the [Windows instructions](README.md#reproduce-the-local-lab).
 
 ```sh
-XRAY_BIN=/absolute/path/to/xray cargo test --locked --test xray_lab -- --ignored --nocapture
+XRAY_BIN=/absolute/path/to/xray cargo test --locked --test xray_lab -- --ignored --skip installed_service --nocapture
 ```
 
 For OpenWrt changes, also run the following in a POSIX shell and follow [SDK staging](docs/openwrt.md#sdk-staging). A successful syntax check covers only parsing.

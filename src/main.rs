@@ -7,23 +7,33 @@ mod probe;
 mod tests;
 mod xray;
 
-use config::Config;
+use config::{CONFIG_BYTES, Config, read_bounded};
 use monitor::{Monitor, epoch};
 use std::{env, fs, process::ExitCode, time::Instant};
 
 fn publish(file: &str, data: &str) -> Result<(), String> {
     let temp = format!("{file}.{}.tmp", std::process::id());
+    let mut options = fs::OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut f = options
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|_| "status write failed")?;
     let write = || -> std::io::Result<()> {
         use std::io::Write;
-        let mut f = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
         f.write_all(data.as_bytes())?;
         drop(f);
         fs::rename(&temp, file)
     };
-    write().map_err(|_| "status write failed".into())
+    write().map_err(|_| {
+        let _ = fs::remove_file(temp);
+        "status write failed".into()
+    })
 }
 async fn run() -> Result<(), String> {
     let args: Vec<_> = env::args().skip(1).collect();
@@ -39,9 +49,10 @@ async fn run() -> Result<(), String> {
     if !(2..=3).contains(&args.len()) || !matches!(args[0].as_str(), "check" | "once" | "watch") {
         return Err(usage.into());
     }
-    let original = fs::read(&args[1]).map_err(|_| "cannot read config")?;
+    let original =
+        read_bounded(args[1].as_ref(), CONFIG_BYTES).map_err(|_| "cannot read config")?;
     let cfg = Config::parse(&original)?;
-    let changed = || fs::read(&args[1]).ok().as_ref() != Some(&original);
+    let changed = || read_bounded(args[1].as_ref(), CONFIG_BYTES).ok().as_ref() != Some(&original);
     let mut monitor = Monitor::new(&cfg)?;
     if args[0] == "check" {
         println!("configuration valid");
@@ -49,12 +60,13 @@ async fn run() -> Result<(), String> {
     }
     if let Some(status) = args.get(2) {
         let path = std::path::Path::new(status);
-        if path.exists()
-            && (fs::canonicalize(path).ok() == fs::canonicalize(&args[1]).ok()
-                || [&cfg.wan_file, &cfg.ca_file]
-                    .into_iter()
-                    .flatten()
-                    .any(|f| fs::canonicalize(f).ok() == fs::canonicalize(path).ok()))
+        if cfg.wan_file.as_deref() == Some(path)
+            || path.exists()
+                && (fs::canonicalize(path).ok() == fs::canonicalize(&args[1]).ok()
+                    || [&cfg.wan_file, &cfg.ca_file]
+                        .into_iter()
+                        .flatten()
+                        .any(|f| fs::canonicalize(f).ok() == fs::canonicalize(path).ok()))
         {
             return Err("status path overlaps an input".into());
         }

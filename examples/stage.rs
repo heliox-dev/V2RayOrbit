@@ -14,7 +14,12 @@ fn architecture(data: &[u8]) -> io::Result<&'static str> {
     let arch = match (word(18), data[4]) {
         (183, 2) => "aarch64",
         (62, 2) => "x86_64",
-        (40, 1) => "arm",
+        // Require EABI5. The recipe matches the float ABI with the SDK.
+        (40, 1) if data[39] == 5 => match data[37] & 6 {
+            4 => "arm-hard",
+            2 => "arm-soft",
+            _ => return Err(bad()),
+        },
         _ => return Err(bad()),
     };
     let (offset, index, min_size) = if data[4] == 2 {
@@ -101,6 +106,7 @@ mod tests {
             bytes[54] = 56;
             bytes[56] = 1;
         } else {
+            bytes[36..40].copy_from_slice(&0x0500_0400u32.to_le_bytes());
             bytes[28] = 64;
             bytes[42] = 32;
             bytes[44] = 1;
@@ -110,9 +116,30 @@ mod tests {
     }
     #[test]
     fn supported_machines() {
-        for (m, c, arch) in [(183, 2, "aarch64"), (40, 1, "arm"), (62, 2, "x86_64")] {
+        for (m, c, arch) in [(183, 2, "aarch64"), (40, 1, "arm-hard"), (62, 2, "x86_64")] {
             assert_eq!(architecture(&header(m, c)).unwrap(), arch);
         }
+    }
+    #[test]
+    fn arm_float_abi() {
+        let mut bytes = header(40, 1);
+        bytes[37] = 2;
+        assert_eq!(architecture(&bytes).unwrap(), "arm-soft");
+        for (flags, version) in [(0, 5), (6, 5), (4, 4)] {
+            (bytes[37], bytes[39]) = (flags, version);
+            assert!(architecture(&bytes).is_err());
+        }
+    }
+    #[test]
+    fn recipe_version_matches_cargo() {
+        let version = match env!("CARGO_PKG_VERSION").split_once('-') {
+            Some((base, pre)) => {
+                format!("{base}$(if $(CONFIG_USE_APK),_,~){}", pre.replace('.', ""))
+            }
+            None => env!("CARGO_PKG_VERSION").to_owned(),
+        };
+        let recipe = include_str!("../openwrt/v2rayorbit/Makefile");
+        assert!(recipe.contains(&format!("\nPKG_VERSION:={version}\n")));
     }
     #[test]
     fn reject_bad_inputs() {

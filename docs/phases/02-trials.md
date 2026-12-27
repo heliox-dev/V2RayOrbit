@@ -30,7 +30,7 @@ Extend the fake control in `src/failover.rs` and the real lab independently. Use
 | Missing initial readback or pre-existing override | Zero writes |
 | Write applied but acknowledgement lost | Read before any reset. Never repeat the switch blindly. |
 | Verification times out or returns 302 | Mark the trial failed and restore only a still-owned target. |
-| Another target appears during verification | Return `SelectionChanged` and leave it alone. |
+| Another target appears during verification | Return `SelectionChanged`, leave it alone and suspend the session until explicit reconciliation. |
 | Reset fails or readback disappears | Return `StateUnknown` and prohibit another trial until reconciled. |
 | WAN change or Xray restart | Discard the decision. Never apply it to a new instance. |
 

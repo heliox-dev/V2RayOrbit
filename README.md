@@ -4,9 +4,15 @@
 
 **V2RayOrbit** is a Rust monitor for OpenWrt. It checks whether a spare Xray route can reach the same HTTPS destinations as a failing active route. The installed alpha only reports recommendations.
 
-[OpenWrt setup](docs/openwrt.md) · [LuCI status](docs/luci.md) · [Reading a report](#reading-a-report) · [Test record](docs/verification.md) · [Roadmap](docs/roadmap.md) · [Agent guide](AGENTS.md) · [Security](SECURITY.md)
+[OpenWrt setup](docs/openwrt.md) · [LuCI status](docs/luci.md) · [Reading a report](#reading-a-report) · [Phase 1–5 review](docs/audit.md) · [Test record](docs/verification.md) · [Roadmap](docs/roadmap.md) · [Agent guide](AGENTS.md) · [Security](SECURITY.md)
 
 The monitor runs alongside one stock Xray-core instance. It leaves DNS, firewall rules and routing unchanged. If both paths fail together, it withholds the recommendation.
+
+## Downloads
+
+Select the version under [GitHub Releases](https://github.com/heliox-dev/V2RayOrbit/releases). Windows ZIPs contain the command-line monitor for x64, x86 or ARM64. Extract the ZIP and run `./v2rayorbit.exe check examples/monitor.json` in PowerShell. Xray is installed separately.
+
+On OpenWrt, use the release's **OpenWrt.md** to match the branch and exact package architecture. Check the [installation notes and CPU limits](docs/openwrt.md) and verify your download against **SHA256SUMS.txt**. See [publishing a version](docs/releases.md) for the automated build.
 
 ## Recovery experiments
 
@@ -22,14 +28,14 @@ The monitor, SDK staging tool and test harness are written in Rust. Use stable R
 cargo test --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
 cargo fmt --check
-XRAY_BIN=/path/to/xray cargo test --locked --test xray_lab -- --ignored --nocapture
+XRAY_BIN=/path/to/xray cargo test --locked --test xray_lab -- --ignored --skip installed_service --nocapture
 ```
 
-The first test command skips the external Xray lab. The last command runs it explicitly. Repeat with each pinned version in [CI](.github/workflows/ci.yml). On Windows, set `$env:XRAY_BIN` to the absolute path of `xray.exe` in PowerShell, then run `cargo test --locked --test xray_lab -- --ignored --nocapture`. Set `OPENSSL` if needed. With dependencies cached, Cargo accepts `--offline`.
+The first test command skips the external Xray lab. The last command runs it explicitly and leaves out the [package lab](docs/package-lab.md), which needs a disposable OpenWrt guest. Repeat with each pinned version in [CI](.github/workflows/ci.yml). On Windows, set `$env:XRAY_BIN` to the absolute path of `xray.exe` in PowerShell, then run `cargo test --locked --test xray_lab -- --ignored --skip installed_service --nocapture`. Set `OPENSSL` if needed. With dependencies cached, Cargo accepts `--offline`.
 
 ## Configuration
 
-Start with [examples/monitor.json](examples/monitor.json). The reserved .test hosts are placeholders. Replace them with **three independent HTTPS hosts** that permit periodic GET requests and return exactly HTTP 204. A certificate error, redirect, 200 page or other status is a failure. DNS names are passed through SOCKS5h. Optional ca_file replaces the default trust roots for a private lab.
+Start with [examples/monitor.json](examples/monitor.json). The reserved .test hosts are placeholders. Replace them with **three independent HTTPS hosts** that permit periodic GET requests and return exactly HTTP 204. A certificate error, redirect, 200 page or other status is a failure. DNS names are passed through SOCKS5h. Optional ca_file replaces the default trust roots for a private lab. Both paths use the same CA file contents at startup. Restart after a CA change. Configuration and CA files are limited to 64 KiB and 512 KiB respectively. Target names must have nonempty DNS labels of at most 63 bytes and at most 253 bytes in total, excluding an optional trailing dot.
 
 1. Provide one dedicated loopback SOCKS port per candidate on the same Xray instance. Match each inbound tag to a fixed outbound tag before general rules. The two paths must be different. Verify port-to-tag wiring independently.
 2. Set active_inbound to a third, static input representing the active path. It must route to the configured active outbound for all three probes. This release assumes static rules. Avoid inputs subject to random balancing, source-specific rules or user-dependent policies.
@@ -64,8 +70,8 @@ The optional [LuCI package](docs/luci.md) shows the saved report under **Service
 
 - Routine checks rotate hosts. The active/spare intervals in seconds are eco 90/300, balanced 30/120 and fast 10/60. Spare sampling occurs on the first active tick at or after the interval. Use request_limit to bound HTTP attempts per process over a 24-hour monotonic window. Restarting resets the budget. The default 5,000 is deliberately below a full day of fast sampling.
 - A failed active check triggers a read-only TestRoute check of all three inputs against all three destinations. Missing metadata, a route mismatch or a configured balancer override prevents a proposal. Healthy checks do not prove route identity.
-- In confirmation, both requests in one pair run concurrently. A vote requires a failed active request and a verified spare response on **that exact host**. Two votes out of three in **each of two fresh rounds**, separated by one second, are required. The initial trigger never votes. The engine rechecks routes before reporting. No status from Observatory can cast a vote.
-- WAN and configuration changes invalidate the run. A missing configured WAN file suppresses checks. The optional file format is 'up GENERATION' or 'down'. Each new connection needs a new generation. Without a file, connectivity is assumed for scheduling.
+- In confirmation, both requests in one pair run concurrently. A vote requires a failed active request and a verified spare response on **that exact host**. Two votes out of three in **each of two fresh rounds**, separated by one second, are required. The initial trigger never votes. The engine rechecks routes before reporting. Observatory hints never vote. The monitor discards hints that arrive after the probe decision and skips the hint request when no probe budget remains.
+- WAN and configuration changes invalidate the run. A missing configured WAN file suppresses checks. The optional file format is 'up GENERATION' or 'down'. Keep the WAN file within 256 bytes. Use one nonempty printable ASCII token without whitespace for the generation and an optional final newline. Each new connection needs a new generation. Without a file, connectivity is assumed for scheduling.
 - A report contains timing to response headers, status codes by category, counts, zero-based destination indices and optional hints. Each rounds[].pairs entry is ordered active then spare. A null pair was not tried. elapsed_ms includes the proxy and TLS handshake. It does not measure packet loss or raw server ping.
 - Only a confirmed report has a proposal. It expires 10 seconds after `timestamp_unix`. Treat old snapshots as unavailable. The monitor loads configuration at startup.
 

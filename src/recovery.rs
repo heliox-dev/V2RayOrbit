@@ -304,6 +304,11 @@ impl Controller {
         if self.phase != Phase::Active {
             return self.suspend(Fault::Invalid);
         }
+        if self.bound.as_ref().is_none_or(|lease| now >= lease.expires) {
+            self.phase = Phase::Restoring;
+            self.first_round = None;
+            return Ok(());
+        }
         if now - self.active_since < self.limits.hold
             || verified.into_iter().filter(|v| *v).count() < 2
         {

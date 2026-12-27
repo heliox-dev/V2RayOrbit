@@ -2,7 +2,7 @@
 
 [Roadmap](../roadmap.md) · [Previous phase](03-recovery.md) · [Next phase](05-luci.md)
 
-**State** — Partially implemented. Rust staging and service hooks exist. Start P4.1 with the Phase 1 monitor. Test a writer on hardware only after Phase 3.
+**State** — P4.1–P4.3 complete in emulated OpenWrt for x86-64, AArch64 and ARMv7 hard-float on 24.10.5 and 25.12.1. [Package, lifecycle and resource results](../verification.md#phase-4-packages). Physical routers remain unverified. The installed monitor remains read-only.
 
 **Goal** — Publish support for specific combinations of device, firmware, ABI and workload. Keep low-memory devices usable and leave unrelated network services intact.
 

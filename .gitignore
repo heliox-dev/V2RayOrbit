@@ -1,5 +1,7 @@
 /target/
 /dist/
+/bin/
+__pycache__/
 /openwrt/v2rayorbit/stage/
 *.pem
 *.key
