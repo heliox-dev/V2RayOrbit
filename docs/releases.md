@@ -1,6 +1,6 @@
 # Publishing V2RayOrbit
 
-[Release Windows and OpenWrt](https://github.com/heliox-dev/V2RayOrbit/actions/workflows/release.yml) runs a preview when the release scripts or workflows change on main. Choose **Run workflow** on a branch for a manual preview. Download the combined `release-files` artifact within seven days.
+[Release Windows and OpenWrt](https://github.com/heliox-dev/V2RayOrbit/actions/workflows/release.yml) runs a preview when the release scripts or workflows change on main or a `build/**` branch. Choose **Run workflow** on a branch for a manual preview. Download the combined `release-files` artifact within seven days.
 
 ## Publish a version
 
