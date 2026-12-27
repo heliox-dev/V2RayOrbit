@@ -102,9 +102,12 @@ esac
                 raise ValueError("Check compiler-builtins ARMv4 support")
             source.write_bytes(original.replace(b'"bx lr"', b'"mov pc, lr"'))
         if key in {"armv4", "armeb"}:
-            flags += " --cfg=libc_unstable_musl_v1_2"
-            os.environ["CARGO_PROFILE_RELEASE_LTO"] = "off"
-            os.environ["CARGO_PROFILE_RELEASE_OPT_LEVEL"] = "2"
+            # The ARM vDSO supplied by QEMU assumes a newer instruction set.
+            # Use musl's normal clock syscall fallback on these old CPUs.
+            shim = work / "legacy-clock.o"
+            sp.run([cc, "-c", "-x", "c", "-", "-o", shim], check=True, text=True,
+                   input="void *__wrap___vdsosym(const char *v, const char *n) { return 0; }")
+            flags += f" -Clink-arg=-Wl,--wrap=__vdsosym -Clink-arg={shim}"
         if key == "armeb":
             flags += " -Ctarget-cpu=xscale"
         # Retain function names for emulator diagnostics until the check passes.

@@ -80,14 +80,6 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-user zstd
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rust-src
-      - name: Use QEMU 10 for older ARM CPU models
-        if: matrix.baseline == 'armv4' || matrix.baseline == 'armeb'
-        working-directory: ${{ runner.temp }}
-        run: |
-          curl -fsSL --retry 4 https://deb.debian.org/debian/pool/main/q/qemu/qemu-user_10.0.13+ds-0+deb13u1_amd64.deb -o qemu.deb
-          echo 'ca6ede739327a20ae5a3498230c8a3a9a072c586e131bc6bcc1201eb1725e336  qemu.deb' | sha256sum -c -
-          dpkg-deb -x qemu.deb qemu
-          echo "$RUNNER_TEMP/qemu/usr/bin" >> "$GITHUB_PATH"
       - name: Compile static monitor and run configuration check
         env:
           BASELINE: ${{ matrix.baseline }}
