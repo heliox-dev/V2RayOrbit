@@ -57,6 +57,8 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           if ($env:ARCH -ne "arm64") {
+            cargo run --locked --example release_check -- "./windows-$env:ARCH.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
             & "./windows-$env:ARCH.exe" check examples/monitor.json
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }

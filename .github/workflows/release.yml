@@ -23,9 +23,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Match tag to package version
-        if: github.ref_type == 'tag'
-        run: python3 release/package.py "$GITHUB_REF_NAME"
+      - name: Check the monitor, tag, SDK recipe and release package versions
+        run: |
+          cargo build --locked --bin v2rayorbit --example release_check
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            python3 release/package.py "$GITHUB_REF_NAME"
+            args+=("$GITHUB_REF_NAME")
+          fi
+          actual=$(target/debug/examples/release_check target/debug/v2rayorbit "${args[@]}")
+          expected=$(PYTHONPATH=release python3 -c 'import package as p; v=p.version(); i,a=p.versions(v); print(f"{p.NAME} {v}  IPK {i}  APK {a}")')
+          echo "$actual"
+          test "$actual" = "$expected"
       - run: python3 -m unittest discover -s release
       - name: Check APK packaging with the real package manager
         run: |
@@ -109,7 +118,7 @@ jobs:
 
   publish:
     needs: scan
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write

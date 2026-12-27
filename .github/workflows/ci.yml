@@ -12,6 +12,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --all-targets
       - run: cargo run --locked -- check examples/monitor.json
+      - run: cargo run --locked --example release_check -- target/debug/v2rayorbit
       - run: |
           for f in init iface rpc; do sh -n "openwrt/v2rayorbit/files/$f"; done
           test "$(sh openwrt/v2rayorbit/files/rpc list)" = '{"status":{}}'

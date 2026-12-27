@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.1.0-alpha.2 (unreleased candidate)
+
+- Check the proposed tag, monitor version and OpenWrt package metadata before release builds. The candidate includes the read-only CLI and disabled-by-default OpenWrt service. LuCI remains a separate lab package. No routing control ships.
 
 - Reduce the monitor footprint with full link-time optimization. Remove optional Observatory waits from the decision path and skip them at zero budget.
 - Bound configuration, CA, WAN and status inputs. Load the private CA once, validate DNS labels and publish owner-only status files.

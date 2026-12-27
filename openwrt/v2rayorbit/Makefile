@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=v2rayorbit
 # Match Cargo.toml. Prereleases sort before the final version in both package managers.
-PKG_VERSION:=0.1.0$(if $(CONFIG_USE_APK),_,~)alpha1
+PKG_VERSION:=0.1.0$(if $(CONFIG_USE_APK),_,~)alpha2
 PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 
