@@ -2,11 +2,13 @@
 
 [Roadmap](../roadmap.md) · [Previous phase](06-validation.md) · [Next phase](08-extensions.md)
 
-**State** — Planned for this development line. Release automation may exist on other branches. Inspect the intended release branch before creating files or changing its workflows. Keep publication separate from verification.
+**State** — P7.1 reconciled locally for the monitor-only `0.1.0-alpha.2` candidate. See the [inventory](../releases.md#release-automation-inventory) and [verification record](../verification.md#phase-7-candidate). P7.2 has one local IPK smoke test. Next, pin the feed snapshot and build a complete preview from a clean checkout. Publication remains pending a separate decision.
 
 **Goal** — Make it possible to identify exactly what was built, which targets passed, which functions are enabled and how to revert a bad installation.
 
 ## P7.1 Reconcile the candidate
+
+The original packaging tools still serve the release workflows. The [Rust check](../../examples/release_check.rs) verifies package version parity. Retain all other consumers until Rust fixtures also cover the [packaging contract](../releases.md#packaging-contract).
 
 1. Compare the candidate with the current default branch. Inventory workflow triggers, package formats, CPU mappings, asset names, documented downloads and existing release tests. Preserve working release coverage when integrating this branch.
 2. Keep the application, harnesses and repository tooling in Rust. If another branch contains non-Rust packaging tools, inventory every input and output and reproduce their behavior with fixture tests before replacement. Compare archive contents, modes, dependency metadata, package versions, ABI checks and error handling. Retire a legacy tool only after its consumers move.

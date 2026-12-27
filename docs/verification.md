@@ -1,6 +1,26 @@
-# Verification record · 0.1.0-alpha.1
+# Verification record
 
-See the [combined Phase 1–5 review](audit.md) and [raw comparison](audit-results.json) for the latest local results. The table and sections below are historical records of earlier builds. The earlier guest matrix has not been repeated in full on this revision.
+## Phase 7 candidate
+
+Local run on 2026-12-27 for [the monitor-only candidate](releases.md#phase-7-candidate) at `10e042dc382ce2ccb94097f6c6e3350ed0d4671c`. The Phase 5 base was `88277be`. Commit `1b11c4b` integrated the reviewed files, and `6cb3b6e` merged main at `5f66c46`. Both integration trees matched the reviewed tree `1f38da12980dc3c5a02271184cfcc2c223724458`. The only Cargo.lock change was the application version.
+
+| Environment | Result |
+| --- | --- |
+| Windows x86-64, Rust and Cargo 1.101.0, GNU toolchain | Formatting, Clippy with warnings denied, 61 ordinary Rust tests and the example configuration passed. Both ignored lab tests passed separately on Xray 26.11.9 and 26.12.22. |
+| Windows x64 release profile | PE machine 0x8664. Ran the locally built monitor. The [candidate check](../examples/release_check.rs) accepted alpha.2, rejected the old tag and rejected a locally compiled alpha.1 binary even with the new tag. |
+| Release workflow | Actionlint 1.7.12 and five Python packaging tests passed. Replayed the read-only version step in Git Bash with local paths and Python 3.14. Branch and matching tag passed. A stale tag stopped the step. No hosted job ran. |
+| QEMU x86-64, OpenWrt 24.10.5 and 25.12.1 | `opkg compare-versions` and `apk version -t` confirmed the [prerelease order](releases.md#phase-7-candidate) in both directions at the final boundary. No alpha.2 APK was installed. |
+| QEMU x86-64, OpenWrt 24.10.5 r29087-d9c5716d1d, Xray 25.1.30-r1 | Built a local x86_64 musl monitor with rust-lld and Zig 0.14.1, staged it and used the release packager to make an unsigned IPK. Checked hook syntax, the rpcd method list, guest archive digests and the installed alpha.2 executable digest. |
+
+Installed `0.1.0~alpha2-1` in a fresh guest, removed it, installed the earlier lab IPK `0.1.0~alpha1-1`, changed the UCI interface and upgraded to alpha.2. Each install returned the expected binary version, validated the installed JSON and left the monitor disabled with no running process. The init and rpcd files were executable. The upgrade preserved the modified setting and wrote the new default to `/etc/config/v2rayorbit-opkg`. Final removal kept the changed conffile.
+
+The local IPK SHA-256 was `113745c0e6ccbc9f3bcf1ccf89aec39d106340d06446787202ee86ae3df0627c`. Its binary SHA-256 was `c36aaae3688f160eead8caee69d2894927d74ffc136f6da98887a2cf247a05ce`. These identify disposable lab inputs. No downloadable release was created.
+
+The [full preview](phases/07-release.md#p72-build-and-verify-a-preview) still needs the pinned release builders, complete asset and archive checks, malware scans, APK and other CPU tests, and rollback evidence for every claimed target. Phase 6 and physical hardware results are pending. No operator control or LuCI package was included in these checks.
+
+## Earlier builds · 0.1.0-alpha.1
+
+See the [combined Phase 1–5 review](audit.md) and [raw comparison](audit-results.json) for the previous baseline. The table and sections below are historical records of earlier builds. The earlier guest matrix has not been repeated in full on this revision.
 
 The [Phase 2](#phase-2-trial), [Phase 3](#phase-3-recovery) and [Phase 4](#phase-4-packages) runs used Windows x86-64, Rust 1.101.0, GNU tools, OpenSSL 3.5.7 and the locked dependencies. Phases 3 and 4 also ran in emulated OpenWrt guests. This is a development record. It does not certify performance on a router.
 
