@@ -1,18 +1,31 @@
 //! The only Xray writer. Compiled exclusively into the integration test.
-use super::{HOST, NAMES, Responder};
+use super::{Core, HOST, MONITOR, NAMES, Process, Responder, SLOW};
 use prost::Message;
 use reqwest::{Certificate, Client, Proxy, redirect::Policy};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     fs,
-    path::Path,
+    process::Command,
     time::{Duration, Instant},
 };
-use tonic::{client::Grpc, codegen::http::uri::PathAndQuery, transport::Channel};
-use v2rayorbit::failover::{Control, Guard, Outcome, Trial};
+use tokio::sync::Notify;
+use tonic::{
+    client::Grpc,
+    codegen::http::uri::PathAndQuery,
+    transport::{Channel, Endpoint},
+};
+use v2rayorbit::failover::{Control, Inputs, Outcome, Session, Trial};
+
+const RPC_TIMEOUT: Duration = Duration::from_secs(2);
+const HTTP_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Message)]
-struct Override {
+struct GetBalancerInfoRequest {
+    #[prost(string, tag = "1")]
+    tag: String,
+}
+#[derive(Clone, Message)]
+struct OverrideBalancerTargetRequest {
     #[prost(string, tag = "1")]
     tag: String,
     #[prost(string, tag = "2")]
@@ -36,29 +49,78 @@ struct Target {
 #[derive(Clone, Message)]
 struct Empty {}
 
-struct Lab<'a> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Boundary {
+    BeforeSwitch,
+    AfterSwitch,
+    BeforeVerify,
+    AfterVerify,
+    BeforeReset,
+    AfterReset,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Case {
+    Healthy,
+    Redirect,
+    Manual,
+    Lock,
+    Tag,
+    MissingConfig,
+    Reconnect,
+    MissingWan,
+    Expired,
+    MissingRead(usize),
+    LostAck,
+    Timeout,
+    Takeover,
+    ResetFailure,
+    ReconnectAfterWrite,
+    ReconnectDuringVerify,
+    LockAfterWrite,
+    Restart,
+    RestartAfterWrite,
+    Cancel(Boundary),
+}
+
+struct Lab<'a, 'b> {
+    core: &'a mut Core<'b>,
     channel: Channel,
     client: Client,
-    root: &'a Path,
-    config: Vec<u8>,
+    spare: &'a Responder,
+    case: Case,
+    clock: Option<Instant>,
+    writes: Vec<String>,
+    reads: usize,
+    cancelled: &'a Notify,
 }
-impl Lab<'_> {
-    async fn call<T: Message + Default + Send + Sync + 'static>(
-        &self,
-        path: &'static str,
-        target: &str,
-    ) -> Option<T> {
+
+async fn connect(api: u16) -> Channel {
+    Endpoint::from_shared(format!("http://{HOST}:{api}"))
+        .unwrap()
+        .connect_timeout(RPC_TIMEOUT)
+        .connect()
+        .await
+        .unwrap()
+}
+
+impl Lab<'_, '_> {
+    async fn call<I, O>(&mut self, path: &'static str, msg: I) -> Option<O>
+    where
+        I: Message + Send + Sync + 'static,
+        O: Message + Default + Send + Sync + 'static,
+    {
         let mut client = Grpc::new(self.channel.clone());
-        // The empty target is omitted on the wire, leaving just the balancer tag for reads.
-        let msg = Override {
-            tag: "lab".into(),
-            target: target.into(),
-        };
-        tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::time::timeout(RPC_TIMEOUT, async {
             client.ready().await.ok()?;
+            if !self.core.alive() {
+                return None;
+            }
+            let mut request = tonic::Request::new(msg);
+            request.set_timeout(RPC_TIMEOUT);
             client
                 .unary(
-                    tonic::Request::new(msg),
+                    request,
                     PathAndQuery::from_static(path),
                     tonic_prost::ProstCodec::default(),
                 )
@@ -70,61 +132,205 @@ impl Lab<'_> {
         .ok()
         .flatten()
     }
-    async fn status(&self) -> Option<u16> {
-        let url = format!("https://{}/ready", NAMES[0]);
-        Some(self.client.get(url).send().await.ok()?.status().as_u16())
-    }
-}
-impl Guard for Lab<'_> {
-    fn unchanged(&self, generation: &str) -> bool {
-        fs::read(self.root.join("monitor.json")).ok().as_ref() == Some(&self.config)
-            && fs::read_to_string(self.root.join("wan")).ok().as_deref() == Some(generation)
-    }
-}
-impl Control for Lab<'_> {
-    async fn selection(&mut self) -> Option<String> {
+
+    async fn readback(&mut self) -> Option<String> {
         let info: Info = self
             .call(
                 "/xray.app.router.command.RoutingService/GetBalancerInfo",
-                "",
+                GetBalancerInfoRequest {
+                    tag: self.core.group.into(),
+                },
             )
             .await?;
-        Some(info.balancer?.selected?.target)
+        let tag = info.balancer?.selected?.target;
+        assert_eq!(tag, self.core.selection(), "CLI and RPC disagree");
+        Some(tag)
     }
-    async fn select(&mut self, target: &str) -> bool {
-        self.call::<Empty>(
-            "/xray.app.router.command.RoutingService/OverrideBalancerTarget",
-            target,
-        )
-        .await
-        .is_some()
+
+    async fn status(client: &Client) -> reqwest::Result<u16> {
+        let url = format!("https://{}/ready", NAMES[0]);
+        Ok(client.get(url).send().await?.status().as_u16())
     }
-    async fn verify(&mut self) -> bool {
-        self.status().await == Some(204)
+
+    async fn boundary(&self, point: Boundary) {
+        if self.case == Case::Cancel(point) {
+            self.cancelled.notify_one();
+            std::future::pending::<()>().await;
+        }
+    }
+
+    async fn restart(&mut self) {
+        self.core.restart();
+        self.channel = connect(self.core.api).await;
+    }
+
+    fn edit(&self, case: Case) {
+        let path = self.core.root.join("monitor.json");
+        let wan = self.core.root.join("wan");
+        match case {
+            Case::Lock | Case::LockAfterWrite | Case::Tag => {
+                let mut data: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                if case == Case::Tag {
+                    data["spare"]["outbound"] = json!("edited");
+                } else {
+                    data["manual_lock"] = json!(true);
+                }
+                fs::write(path, data.to_string()).unwrap();
+            }
+            Case::MissingConfig => fs::remove_file(path).unwrap(),
+            Case::Reconnect | Case::ReconnectAfterWrite | Case::ReconnectDuringVerify => {
+                fs::write(wan, "up 3").unwrap()
+            }
+            Case::MissingWan => fs::remove_file(wan).unwrap(),
+            _ => unreachable!(),
+        }
+    }
+
+    fn prepare(&mut self, cfg: &Value) -> Inputs {
+        let root = self.core.root;
+        let path = root.join("monitor.json");
+        fs::write(&path, cfg.to_string()).unwrap();
+        fs::write(root.join("wan"), "up 2").unwrap();
+        let config = fs::read(&path).unwrap();
+        let data: Value = serde_json::from_slice(&config).unwrap();
+        assert_eq!(data["manual_lock"], false);
+        assert!(data["wan_file"] == json!(root.join("wan")));
+        let inputs = Inputs {
+            config,
+            generation: fs::read_to_string(root.join("wan")).unwrap(),
+            active: data["active"]["outbound"].as_str().unwrap().into(),
+            spare: data["spare"]["outbound"].as_str().unwrap().into(),
+            balancer: data["balancer"].as_str().unwrap().into(),
+            instance: self.core.instance,
+            started: Instant::now(),
+        };
+        assert!(self.owns(&inputs) && self.unchanged(&inputs));
+        inputs
+    }
+
+    fn confirm(&mut self, inputs: Inputs) -> Trial {
+        let path = self.core.root.join("monitor.json");
+        // Only the stdout of this one child can authorize a trial.
+        let output = Process::capture(Command::new(MONITOR).arg("once").arg(path));
+        let report: Value = serde_json::from_str(&output).unwrap();
+        let ttl = Duration::from_secs(report["valid_for_s"].as_u64().unwrap());
+        let started = inputs.started;
+        let trial = inputs
+            .confirmed(
+                report["reason"].as_str().unwrap(),
+                report["proposal"].as_str(),
+                ttl,
+                self.now(),
+            )
+            .expect("expected a fresh confirmed spare");
+        if self.case == Case::Expired {
+            self.clock = Some(started + ttl);
+        }
+        trial
     }
 }
 
-pub fn exercise(
-    root: &Path,
-    api: u16,
-    current: u16,
-    a: &Responder,
-    b: &Responder,
-    confirm: impl Fn() -> Value,
-    select: impl Fn(&str),
-) {
+impl Control for Lab<'_, '_> {
+    fn now(&self) -> Instant {
+        self.clock.unwrap_or_else(Instant::now)
+    }
+
+    fn owns(&mut self, i: &Inputs) -> bool {
+        i.balancer == self.core.group && self.core.instance == i.instance && self.core.alive()
+    }
+
+    fn unchanged(&self, i: &Inputs) -> bool {
+        i.active == "node-a"
+            && i.spare == "node-b"
+            && fs::read(self.core.root.join("monitor.json")).ok().as_ref() == Some(&i.config)
+            && fs::read_to_string(self.core.root.join("wan")).ok().as_ref() == Some(&i.generation)
+    }
+
+    async fn selection(&mut self) -> Option<String> {
+        self.reads += 1;
+        let tag = self.readback().await?;
+        (self.case != Case::MissingRead(self.reads)).then_some(tag)
+    }
+
+    async fn select(&mut self, target: &str) -> bool {
+        use Boundary::*;
+        let reset = target.is_empty();
+        self.boundary(if reset { BeforeReset } else { BeforeSwitch })
+            .await;
+        if reset && self.case == Case::ResetFailure {
+            return false; // reject the reset locally before dispatch
+        }
+        self.writes.push(target.into());
+        let result: Option<Empty> = self
+            .call(
+                "/xray.app.router.command.RoutingService/OverrideBalancerTarget",
+                OverrideBalancerTargetRequest {
+                    tag: self.core.group.into(),
+                    target: target.into(),
+                },
+            )
+            .await;
+        if result.is_none() {
+            return false;
+        }
+        self.boundary(if reset { AfterReset } else { AfterSwitch })
+            .await;
+        if !reset {
+            match self.case {
+                Case::LostAck => return false,
+                Case::ReconnectAfterWrite | Case::LockAfterWrite => self.edit(self.case),
+                Case::RestartAfterWrite => self.restart().await,
+                _ => {}
+            }
+        }
+        true
+    }
+
+    async fn verify(&mut self, trial: &Trial) -> bool {
+        self.boundary(Boundary::BeforeVerify).await;
+        let before = self.spare.hits().len();
+        let request = Self::status(&self.client);
+        tokio::pin!(request);
+        let status = loop {
+            tokio::select! {
+                result = &mut request => break result,
+                () = tokio::time::sleep(Duration::from_millis(20)) => {
+                    // A slow responder keeps the connection open until the
+                    // fixture changes the live input or native selection.
+                    if self.spare.hits().len() > before {
+                        match self.case {
+                            Case::Takeover => {
+                                self.core.select("node-a");
+                                return false;
+                            }
+                            Case::ReconnectDuringVerify => self.edit(self.case),
+                            _ => {}
+                        }
+                    }
+                    if !self.core.alive() || !trial.valid(self) {
+                        return false;
+                    }
+                }
+            }
+        };
+        self.boundary(Boundary::AfterVerify).await;
+        match self.case {
+            Case::Takeover | Case::ReconnectDuringVerify => panic!("missed in-flight fault"),
+            Case::Timeout => assert!(status.as_ref().is_err_and(reqwest::Error::is_timeout)),
+            Case::Redirect => assert_eq!(status.as_ref().ok(), Some(&302)),
+            _ => {}
+        }
+        matches!(status, Ok(204))
+    }
+}
+
+pub fn exercise(core: &mut Core, current: u16, a: &Responder, b: &Responder, cfg: &Value) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
     runtime.block_on(async {
-        let channel = tonic::transport::Endpoint::from_shared(format!("http://{HOST}:{api}"))
-            .unwrap()
-            .connect_timeout(Duration::from_secs(2))
-            .connect()
-            .await
-            .unwrap();
-        let pem = fs::read(root.join("ca.pem")).unwrap();
+        let pem = fs::read(core.root.join("ca.pem")).unwrap();
         let client = Client::builder()
             .no_proxy()
             .proxy(Proxy::all(format!("socks5h://{HOST}:{current}")).unwrap())
@@ -133,57 +339,90 @@ pub fn exercise(
             .pool_max_idle_per_host(0)
             .redirect(Policy::none())
             .retry(reqwest::retry::never())
-            .timeout(Duration::from_secs(2))
-            .build()
-            .unwrap();
+            .timeout(HTTP_TIMEOUT)
+            .build().unwrap();
+        let cancelled = Notify::new();
+        let mut session = Session::new(Lab {
+            channel: connect(core.api).await, core, client, spare: b, case: Case::Healthy,
+            clock: None, writes: vec![], reads: 0, cancelled: &cancelled,
+        });
         a.set([503; 3]);
-        for expected in [
-            Outcome::VerifiedAndRestored,
-            Outcome::FailedAndRestored,
-            Outcome::Blocked,
+        use Boundary::*;
+        use Case::*;
+        use Outcome::*;
+        // Case, outcome, dispatched writes, new spare hits, native selection.
+        for (case, expected, writes, hits, selected) in [
+            (Healthy, Some(VerifiedAndRestored), 2, 1, ""),
+            (Redirect, Some(FailedAndRestored), 2, 1, ""),
+            (Manual, Some(Blocked), 0, 0, "node-a"),
+            (Lock, Some(Blocked), 0, 0, ""),
+            (Tag, Some(Blocked), 0, 0, ""),
+            (MissingConfig, Some(Blocked), 0, 0, ""),
+            (Reconnect, Some(Blocked), 0, 0, ""),
+            (MissingWan, Some(Blocked), 0, 0, ""),
+            (Expired, Some(Blocked), 0, 0, ""),
+            (MissingRead(1), Some(StateUnknown), 0, 0, ""),
+            (LostAck, Some(FailedAndRestored), 2, 0, ""),
+            (Timeout, Some(FailedAndRestored), 2, 1, ""),
+            (Takeover, Some(SelectionChanged), 1, 1, "node-a"),
+            (ResetFailure, Some(StateUnknown), 1, 1, "node-b"),
+            (MissingRead(2), Some(StateUnknown), 1, 0, "node-b"),
+            (MissingRead(3), Some(StateUnknown), 1, 1, "node-b"),
+            (MissingRead(4), Some(StateUnknown), 2, 1, ""),
+            (ReconnectAfterWrite, Some(FailedAndRestored), 2, 0, ""),
+            (ReconnectDuringVerify, Some(FailedAndRestored), 2, 1, ""),
+            (LockAfterWrite, Some(FailedAndRestored), 2, 0, ""),
+            (Restart, Some(StateUnknown), 0, 0, ""),
+            (RestartAfterWrite, Some(StateUnknown), 1, 0, ""),
+            (Cancel(BeforeSwitch), None, 0, 0, ""),
+            (Cancel(AfterSwitch), None, 1, 0, "node-b"),
+            (Cancel(BeforeVerify), None, 1, 0, "node-b"),
+            (Cancel(AfterVerify), None, 1, 1, "node-b"),
+            (Cancel(BeforeReset), None, 1, 1, "node-b"),
+            (Cancel(AfterReset), None, 2, 1, ""),
         ] {
+            let lab = session.control_mut();
+            lab.case = case;
+            lab.clock = None;
+            lab.reads = 0;
+            lab.writes.clear();
             b.set([204; 3]);
-            let generation = fs::read_to_string(root.join("wan")).unwrap();
-            let issued = Instant::now();
-            let report = confirm();
-            assert_eq!(report["reason"], "confirmed");
-            let trial = Trial::confirmed(
-                "node-b",
-                report["proposal"].as_str(),
-                &generation,
-                issued,
-                Duration::from_secs(report["valid_for_s"].as_u64().unwrap()),
-            )
-            .unwrap();
-            let config = fs::read(root.join("monitor.json")).unwrap();
-            let mut lab = Lab {
-                channel: channel.clone(),
-                client: client.clone(),
-                root,
-                config,
-            };
-            assert_eq!(lab.selection().await.as_deref(), Some(""));
-            assert_eq!(lab.status().await, Some(503));
-            if expected == Outcome::FailedAndRestored {
-                // The spare starts redirecting after the monitor confirmed it.
-                b.set([302; 3]);
-            }
-            if expected == Outcome::Blocked {
-                select("node-a");
-            }
+            assert_eq!(lab.readback().await.as_deref(), Some(""));
+            assert_eq!(Lab::status(&lab.client).await.unwrap(), 503);
+            let inputs = lab.prepare(cfg);
+            let trial = lab.confirm(inputs);
             let before = (a.hits().len(), b.hits().len());
-            assert_eq!(trial.run(&mut lab).await, expected);
-            if expected == Outcome::Blocked {
-                assert_eq!(lab.selection().await.as_deref(), Some("node-a"));
-                select("-r");
-                assert_eq!(b.hits().len(), before.1);
-            } else {
-                assert_eq!(b.hits().len(), before.1 + 1);
+            // Deterministic hook between monitor completion and trial entry.
+            match case {
+                Manual => lab.core.select("node-a"),
+                Redirect => b.set([302; 3]),
+                Timeout | Takeover | ReconnectDuringVerify => b.set([SLOW; 3]),
+                Lock | Tag | MissingConfig | Reconnect | MissingWan => lab.edit(case),
+                Restart => lab.restart().await,
+                _ => {}
             }
-            assert_eq!(lab.selection().await.as_deref(), Some(""));
-            assert_eq!(lab.status().await, Some(503));
+            let result = tokio::select! {
+                outcome = session.run(trial) => Some(outcome),
+                () = cancelled.notified() => None,
+            };
+            assert_eq!(result, expected, "{case:?}");
+            assert_eq!(session.suspended(), matches!(result, None | Some(StateUnknown)));
+            let lab = session.control_mut();
+            assert_eq!(lab.writes, ["node-b", ""][..writes], "{case:?}");
+            assert_eq!(lab.readback().await.as_deref(), Some(selected), "{case:?}");
+            assert_eq!(a.hits().len(), before.0, "{case:?}");
+            assert_eq!(b.hits().len(), before.1 + hits, "{case:?}");
+
+            // Only the fixture operator may clear a surviving selection.
+            if !selected.is_empty() {
+                lab.core.select("-r");
+            }
+            lab.case = Healthy;
+            assert!(session.reconcile().await);
+            assert_eq!(Lab::status(&session.control_mut().client).await.unwrap(), 503);
             assert_eq!(a.hits().len(), before.0 + 1);
-            println!("passed phase 2 {expected:?}");
+            assert_eq!(b.hits().len(), before.1 + hits);
+            println!("passed phase 2 {case:?} {result:?} writes={writes} spare_hits={hits} selected={selected:?}");
         }
     });
 }

@@ -11,173 +11,163 @@ pub enum Outcome {
     StateUnknown,
 }
 
-/// A candidate created from a fresh monitor decision, bound to its WAN generation.
+/// Captured before starting the monitor. Never reconstruct this from a report.
+/// Deliberately neither Clone nor Debug. Configuration bytes stay private.
+pub struct Inputs {
+    pub config: Vec<u8>,
+    pub generation: String,
+    pub active: String,
+    pub spare: String,
+    pub balancer: String,
+    pub instance: u64,
+    pub started: Instant,
+}
+
 pub struct Trial {
-    target: String,
-    generation: String,
+    inputs: Inputs,
     expires: Instant,
 }
 
-impl Trial {
+impl Inputs {
     pub fn confirmed(
-        spare: &str,
+        self,
+        reason: &str,
         proposal: Option<&str>,
-        generation: &str,
-        issued: Instant,
         ttl: Duration,
-    ) -> Option<Self> {
-        if spare.is_empty()
-            || proposal != Some(spare)
-            || !generation.starts_with("up ")
-            || generation[3..].trim().is_empty()
-            || ttl.is_zero()
+        now: Instant,
+    ) -> Option<Trial> {
+        let expires = self.started.checked_add(ttl)?;
+        if reason != "confirmed"
+            || proposal != Some(&self.spare)
+            || self.config.is_empty()
+            || self.instance == 0
+            || self.active.trim().is_empty()
+            || self.spare.trim().is_empty()
+            || self.balancer.trim().is_empty()
+            || self.active == self.spare
+            || self.generation.strip_prefix("up ")?.trim().is_empty()
             || ttl > Duration::from_secs(10)
+            || now < self.started
+            || now >= expires
         {
             return None;
         }
-        Some(Self {
-            target: spare.into(),
-            generation: generation.into(),
-            expires: issued.checked_add(ttl)?,
+        Some(Trial {
+            inputs: self,
+            expires,
         })
     }
-
-    /// Consume the decision even on failure. Never retry an ambiguous write blindly.
-    pub async fn run(self, control: &mut impl Control) -> Outcome {
-        let allowed =
-            |c: &dyn Guard| Instant::now() < self.expires && c.unchanged(&self.generation);
-        match control.selection().await {
-            None => return Outcome::StateUnknown,
-            Some(tag) if !tag.is_empty() || !allowed(control) => return Outcome::Blocked,
-            _ => {}
-        }
-        let acknowledged = control.select(&self.target).await;
-        let verified = acknowledged
-            && control.selection().await.as_deref() == Some(&self.target)
-            && allowed(control)
-            && control.verify().await
-            && allowed(control);
-        // Even a lost response may have applied the write. Read back before restoring.
-        match control.selection().await {
-            None => Outcome::StateUnknown,
-            Some(tag) if tag != self.target => Outcome::SelectionChanged,
-            Some(_) => {
-                control.select("").await;
-                match control.selection().await.as_deref() {
-                    Some("") if verified => Outcome::VerifiedAndRestored,
-                    Some("") => Outcome::FailedAndRestored,
-                    _ => Outcome::StateUnknown,
-                }
-            }
-        }
-    }
 }
 
-pub trait Guard {
-    /// Check the live manual lock, configuration and WAN generation.
-    fn unchanged(&self, generation: &str) -> bool;
-}
-pub trait Control: Guard {
+pub trait Control {
+    fn now(&self) -> Instant;
+    /// Check the live child identity and the original, exclusive group.
+    fn owns(&mut self, inputs: &Inputs) -> bool;
+    /// Check configuration bytes, approved pair and WAN generation.
+    fn unchanged(&self, inputs: &Inputs) -> bool;
     /// Empty means automatic selection. None means unknown state.
     fn selection(&mut self) -> impl Future<Output = Option<String>>;
     fn select(&mut self, target: &str) -> impl Future<Output = bool>;
     /// Open a new connection through the balanced inbound.
-    fn verify(&mut self) -> impl Future<Output = bool>;
+    fn verify(&mut self, trial: &Trial) -> impl Future<Output = bool>;
+}
+
+impl Trial {
+    pub fn valid(&self, control: &impl Control) -> bool {
+        let now = control.now();
+        now >= self.inputs.started && now < self.expires && control.unchanged(&self.inputs)
+    }
+
+    async fn read(&self, control: &mut impl Control) -> Option<String> {
+        if !control.owns(&self.inputs) {
+            return None;
+        }
+        let tag = control.selection().await?;
+        control.owns(&self.inputs).then_some(tag)
+    }
+
+    async fn execute(self, control: &mut impl Control) -> Outcome {
+        use Outcome::*;
+        if !self.valid(control) {
+            return Blocked;
+        }
+        match self.read(control).await {
+            None => return StateUnknown,
+            Some(tag) if !tag.is_empty() || !self.valid(control) => return Blocked,
+            _ => {}
+        }
+
+        let target = &self.inputs.spare;
+        let acknowledged = control.select(target).await;
+        // A lost reply can still mean the override took effect.
+        match self.read(control).await {
+            None => return StateUnknown,
+            Some(tag) if tag.is_empty() && !acknowledged => return StateUnknown,
+            Some(tag) if tag != *target => return SelectionChanged,
+            _ => {}
+        }
+        let verified = acknowledged
+            && self.valid(control)
+            && control.verify(&self).await
+            && self.valid(control);
+
+        // A stale decision cannot authorize verification. Restore only our own
+        // override on the original child, even if the WAN or config changed.
+        match self.read(control).await {
+            None => return StateUnknown,
+            Some(tag) if tag != *target => return SelectionChanged,
+            _ => {}
+        }
+        let reset = control.select("").await;
+        match self.read(control).await.as_deref() {
+            Some("") if reset && verified => VerifiedAndRestored,
+            Some("") if reset => FailedAndRestored,
+            _ => StateUnknown,
+        }
+    }
+}
+
+/// One session for the entire lifetime of the exclusive lab balancer.
+pub struct Session<C> {
+    control: C,
+    suspended: bool,
+}
+
+impl<C: Control> Session<C> {
+    pub fn new(control: C) -> Self {
+        Self {
+            control,
+            suspended: false,
+        }
+    }
+
+    pub fn control_mut(&mut self) -> &mut C {
+        &mut self.control
+    }
+
+    pub fn suspended(&self) -> bool {
+        self.suspended
+    }
+
+    pub async fn run(&mut self, trial: Trial) -> Outcome {
+        if self.suspended {
+            return Outcome::StateUnknown;
+        }
+        // Arm before polling. Dropping the future must leave the session closed.
+        self.suspended = true;
+        let result = trial.execute(&mut self.control).await;
+        self.suspended = result == Outcome::StateUnknown;
+        result
+    }
+
+    /// Explicit read-only reconciliation after the fixture has dealt with any
+    /// outstanding RPCs. Never clear a surviving override based on its tag.
+    pub async fn reconcile(&mut self) -> bool {
+        self.suspended = true;
+        self.suspended = self.control.selection().await.as_deref() != Some("");
+        !self.suspended
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[derive(Default)]
-    struct Fake {
-        selected: String,
-        writes: Vec<String>,
-        blocked: bool,
-        lost_ack: bool,
-        takeover: bool,
-        reset_failed: bool,
-    }
-    impl Guard for Fake {
-        fn unchanged(&self, generation: &str) -> bool {
-            !self.blocked && generation == "up 1"
-        }
-    }
-    impl Control for Fake {
-        async fn selection(&mut self) -> Option<String> {
-            Some(self.selected.clone())
-        }
-        async fn select(&mut self, target: &str) -> bool {
-            self.writes.push(target.into());
-            if target.is_empty() && self.reset_failed {
-                return false;
-            }
-            self.selected = target.into();
-            !self.lost_ack
-        }
-        async fn verify(&mut self) -> bool {
-            if self.takeover {
-                self.selected = "operator".into();
-            }
-            true
-        }
-    }
-    fn trial() -> Trial {
-        Trial::confirmed(
-            "b",
-            Some("b"),
-            "up 1",
-            Instant::now(),
-            Duration::from_secs(10),
-        )
-        .unwrap()
-    }
-    #[test]
-    fn rejects_missing_or_unexpected_proposals() {
-        for value in [None, Some("unknown")] {
-            assert!(
-                Trial::confirmed("b", value, "up 1", Instant::now(), Duration::from_secs(10))
-                    .is_none()
-            );
-        }
-    }
-    #[tokio::test]
-    async fn stale_or_locked_never_writes() {
-        let mut fake = Fake::default();
-        let mut expired = trial();
-        expired.expires = Instant::now();
-        assert_eq!(expired.run(&mut fake).await, Outcome::Blocked);
-        let mut changed = trial();
-        changed.generation = "up 2".into();
-        assert_eq!(changed.run(&mut fake).await, Outcome::Blocked);
-        fake.blocked = true;
-        assert_eq!(trial().run(&mut fake).await, Outcome::Blocked);
-        assert!(fake.writes.is_empty());
-    }
-    #[tokio::test]
-    async fn lost_write_ack_still_restores() {
-        let mut fake = Fake {
-            lost_ack: true,
-            ..Fake::default()
-        };
-        assert_eq!(trial().run(&mut fake).await, Outcome::FailedAndRestored);
-        assert_eq!(fake.writes, ["b", ""]);
-    }
-    #[tokio::test]
-    async fn leave_operator_selection_alone() {
-        let mut fake = Fake {
-            takeover: true,
-            ..Fake::default()
-        };
-        assert_eq!(trial().run(&mut fake).await, Outcome::SelectionChanged);
-        assert_eq!(fake.writes, ["b"]);
-        assert_eq!(fake.selected, "operator");
-    }
-    #[tokio::test]
-    async fn reset_needs_readback() {
-        let mut fake = Fake {
-            reset_failed: true,
-            ..Fake::default()
-        };
-        assert_eq!(trial().run(&mut fake).await, Outcome::StateUnknown);
-    }
-}
+mod tests;

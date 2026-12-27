@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use std::{
     env, fs,
     io::{BufRead, BufReader},
-    net::{TcpListener, TcpStream},
+    net::TcpListener,
     process::{Command, Stdio},
     sync::mpsc,
     thread,
@@ -23,8 +23,9 @@ fn loopback() {
     let b = Responder::new(tls);
     let reserved = [(); 4].map(|_| TcpListener::bind((HOST, 0)).unwrap());
     let [api, first, second, current] = reserved.each_ref().map(|s| s.local_addr().unwrap().port());
+    let group = format!("lab-{}-{api}", std::process::id());
     let cfg = json!({
-        "api_port":api,"active_inbound":"current","balancer":"lab",
+        "api_port":api,"active_inbound":"current","balancer":group,
         "active":{"socks_port":first,"inbound":"probe-a","outbound":"node-a"},
         "spare":{"socks_port":second,"inbound":"probe-b","outbound":"node-b"},
         "ca_file":root.join("ca.pem"),"timeout_ms":1000,
@@ -40,9 +41,9 @@ fn loopback() {
         "outbounds":([("node-a",a.port),("node-b",b.port)].map(|(tag,port)|json!({
             "tag":tag,"protocol":"freedom","settings":{"redirect":format!("{HOST}:{port}")}
         }))),
-        "routing":{"balancers":[{"tag":"lab","selector":["node-"],
+        "routing":{"balancers":[{"tag":group,"selector":["node-"],
             "strategy":{"type":"leastPing"},"fallbackTag":"node-a"}],"rules":[
-            {"type":"field","inboundTag":["current"],"balancerTag":"lab"},
+            {"type":"field","inboundTag":["current"],"balancerTag":group},
             {"type":"field","inboundTag":["probe-a"],"outboundTag":"node-a"},
             {"type":"field","inboundTag":["probe-b"],"outboundTag":"node-b"}
         ]}
@@ -52,22 +53,7 @@ fn loopback() {
     let state = root.join("state.json");
     fs::write(&path, core.to_string()).unwrap();
     drop(reserved);
-    let mut proc = Process::start(
-        Command::new(&xray)
-            .args(["run", "-config"])
-            .arg(&path)
-            .current_dir(root)
-            .stdout(Stdio::null()),
-    );
-    let ready = (0..100).any(|_| {
-        assert!(proc.0.try_wait().unwrap().is_none(), "Xray exited");
-        if TcpStream::connect((HOST, api)).is_ok() {
-            return true;
-        }
-        thread::sleep(Duration::from_millis(50));
-        false
-    });
-    assert!(ready, "Xray startup timed out");
+    let mut child = Core::start(root, &xray, api, &group);
     let configure = |changes: Value| {
         let mut data = cfg.clone();
         data.as_object_mut()
@@ -121,21 +107,9 @@ fn loopback() {
         json!({"balancer":"missing"}),
     );
     // Exercise the real wire contract independently with Xray's own CLI.
-    let select = |target: &str| {
-        let mut cmd = Command::new(&xray);
-        cmd.args([
-            "api",
-            "bo",
-            &format!("--server={HOST}:{api}"),
-            "-b",
-            "lab",
-            target,
-        ]);
-        assert!(Process::start(&mut cmd).wait().success());
-    };
-    select("node-a");
+    child.select("node-a");
     case("native manual selection", "override_present", json!({}));
-    select("-r");
+    child.select("-r");
     let mut wrong = cfg["active"].clone();
     wrong["outbound"] = json!("other");
     case("wrong route", "route_mismatch", json!({"active":wrong}));
@@ -206,18 +180,10 @@ fn loopback() {
     }
     drop(watcher);
     println!("passed cancel stale checks and recover");
-    trial::exercise(
-        root,
-        api,
-        current,
-        &a,
-        &b,
-        || case("fresh trial decision", "confirmed", json!({"wan_file":wan})),
-        select,
-    );
-    assert_eq!(
-        serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap(),
-        core
-    );
-    assert!(proc.0.try_wait().unwrap().is_none());
+    let mut trial_config = cfg;
+    trial_config["wan_file"] = json!(wan);
+    trial_config["manual_lock"] = json!(false);
+    trial::exercise(&mut child, current, &a, &b, &trial_config);
+    assert!(fs::read(path).unwrap() == core.to_string().as_bytes());
+    assert!(child.alive());
 }

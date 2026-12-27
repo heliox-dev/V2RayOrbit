@@ -5,10 +5,10 @@ use rustls::{
 };
 use std::{
     env, fs,
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus},
+    process::{Child, Command, ExitStatus, Stdio},
     sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
@@ -43,6 +43,20 @@ impl Drop for Workspace {
 
 pub struct Process(pub Child);
 impl Process {
+    // Only for the small, bounded lab report and single-balancer CLI output.
+    pub fn capture(cmd: &mut Command) -> String {
+        let mut process = Self::start(cmd.stdout(Stdio::piped()));
+        assert!(process.wait().success());
+        let mut text = String::new();
+        process
+            .0
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        text
+    }
     pub fn start(cmd: &mut Command) -> Self {
         Self(cmd.spawn().unwrap())
     }
@@ -64,6 +78,90 @@ impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
+    }
+}
+
+pub struct Core<'a> {
+    root: &'a Path,
+    xray: &'a Path,
+    api: u16,
+    group: &'a str,
+    process: Process,
+    instance: u64,
+}
+
+impl<'a> Core<'a> {
+    pub fn start(root: &'a Path, xray: &'a Path, api: u16, group: &'a str) -> Self {
+        let process = Process::start(
+            Command::new(xray)
+                .args(["run", "-config"])
+                .arg(root.join("core.json"))
+                .current_dir(root)
+                .stdout(Stdio::null()),
+        );
+        let mut core = Self {
+            root,
+            xray,
+            api,
+            group,
+            process,
+            instance: 1,
+        };
+        let ready = (0..100).any(|_| {
+            assert!(core.alive(), "Xray exited");
+            if TcpStream::connect((HOST, api)).is_ok() {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(50));
+            false
+        });
+        assert!(ready, "Xray startup timed out");
+        assert!(
+            core.selection().is_empty(),
+            "expected a private automatic group"
+        );
+        core
+    }
+
+    pub fn alive(&mut self) -> bool {
+        matches!(self.process.0.try_wait(), Ok(None))
+    }
+
+    fn restart(&mut self) {
+        self.process.0.kill().unwrap();
+        self.process.wait();
+        let next = self.instance + 1;
+        *self = Self::start(self.root, self.xray, self.api, self.group);
+        self.instance = next;
+    }
+
+    fn cli(&self, method: &str) -> Command {
+        let mut cmd = Command::new(self.xray);
+        cmd.args([
+            "api",
+            method,
+            &format!("--server={HOST}:{}", self.api),
+            "--timeout=2",
+        ]);
+        cmd
+    }
+
+    pub fn select(&mut self, target: &str) {
+        assert!(self.alive());
+        assert!(
+            Process::start(self.cli("bo").args(["-b", self.group, target]))
+                .wait()
+                .success()
+        );
+    }
+
+    fn selection(&mut self) -> String {
+        assert!(self.alive());
+        let output = Process::capture(self.cli("bi").arg(self.group));
+        let mut lines = output.lines();
+        assert_eq!(lines.next().map(str::trim), Some("- Selecting Override:"));
+        let row = lines.next().unwrap().trim_start();
+        row.strip_prefix('1').unwrap().trim().to_owned()
     }
 }
 
