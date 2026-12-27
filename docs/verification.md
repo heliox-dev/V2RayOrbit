@@ -1,22 +1,22 @@
 # Verification record · 0.1.0-alpha.1
 
-The local test host was Windows x86-64 with Rust 1.101.0, GNU tools and OpenSSL 3. Cargo.lock pins the dependency graph. This is a development record. It does not certify performance on a router.
+The [Phase 2 run](#phase-2-trial) used Windows x86-64, Rust 1.101.0, GNU tools, OpenSSL 3.5.7 and the locked dependencies. This is a development record. It does not certify performance on a router.
 
 | Area | Result |
 | --- | --- |
 | Rust formatting and Clippy with warnings denied | Passed |
 | Monitor unit suite | 27 passed, including enumeration of 729 single-round combinations |
-| Trial policy | 5 passed, including manual takeover and ambiguous acknowledgements |
+| Trial policy | 10 passed, including expiry, takeover, reconciliation and cancellation |
 | SDK staging tests | 3 passed, including rejection of incompatible headers and existing destinations |
-| Xray Windows x86-64 26.11.9 | 20 monitor scenarios and 3 reversible trials passed |
-| Xray Windows x86-64 26.12.22 | 20 monitor scenarios and 3 reversible trials passed |
+| Xray Windows x86-64 26.11.9 | 20 monitor scenarios and 28 trial cases passed |
+| Xray Windows x86-64 26.12.22 | 20 monitor scenarios and 28 trial cases passed |
 | Static release builds | aarch64-unknown-linux-musl, armv7-unknown-linux-musleabihf, x86_64-unknown-linux-musl |
 | SDK staging | Three locally built binaries accepted in independent package directories |
 | OpenWrt scripts | Bash POSIX syntax checks and RPC method listing passed |
 
 ## Reproduction and limits
 
-The local Phase 2 checks used a fresh Cargo target directory and ran the external lab explicitly before the ordinary suite. The latter reports one ignored integration test by design. See the [reproduction commands](../AGENTS.md#verification). The Linux build and staging rows describe earlier builds. The linked GitHub runs predate the Phase 2 changes.
+The ordinary suite skips the external integration test by design. Run it explicitly once per core using the [reproduction commands](../AGENTS.md#verification). The Linux build, package staging and OpenWrt script results describe earlier work. The linked GitHub runs predate the Phase 2 changes.
 
 The [initial Linux workflow](https://github.com/heliox-dev/V2RayOrbit/commit/b0096e0bd1c16ae73fb1bc1051fa95aed28979e1) passed all six jobs with 19 scenarios. The Rust suite preserves these and adds a regression test that sets a manual selection with Xray's own CLI and checks that the monitor returns `override_present`.
 
@@ -35,13 +35,39 @@ Linux binaries were cross-compiled and checked for expected ELF machine and lack
 
 ## Phase 2 trial
 
-The [Rust migration workflow](https://github.com/heliox-dev/V2RayOrbit/commit/cf04cd06c3aede73de8e3d2ee321791976178b5a) passed all six jobs on main before the trial was added. Run the same Cargo lab command in the README on this branch to exercise three additional cases.
+Local run on 2026-12-27 at `44c622a7a0b08a9cfb6892f86a81ea3924d00ae5` on `phase2/verified-failover`, based on `9b97e0e`. The [policy tests](../src/failover/tests.rs) and [external lab](../tests/support/trial.rs) ran with cached dependencies. Formatting, Clippy with warnings denied, all 40 ordinary tests, example validation and Git whitespace checks passed. The monitor help listed only `check`, `once` and `watch`. The debug executable contained the read method `GetBalancerInfo` and no `OverrideBalancerTarget` method.
 
-1. A fresh confirmation permits one temporary override. A new HTTPS connection through the balanced inbound must reach the spare and return 204. A second connection after reset must reach the original responder.
-2. The spare starts redirecting after confirmation. The trial fails verification and restores automatic selection.
-3. An operator selects a target after confirmation. The controller leaves it untouched and sends no request through the spare.
+On the base revision, setting only `manual_lock` after confirmation reproduced an erroneous `VerifiedAndRestored` on 26.11.9. The fix captures the exact configuration, allowed pair, balancer, child generation, WAN state and monotonic start before invoking `once`. The trial consumes only the fresh child's stdout and expires at the ten-second boundary measured from that start.
 
-The lab owns a private balancer with deterministic fallback. Each trial consumes a new decision. The controller checks WAN generation, configuration and expiry and reads the override before resetting it. The API does not provide an atomic compare-and-set. Concurrent writers, process crashes and recovery after an unreachable API remain open problems. Never attach the test writer to a shared instance. The installed monitor has no trial command.
+Both versions produced the following outcomes. Writes count controller RPCs in order, first the switch and then the reset. Spare hits count new balanced HTTPS requests after confirmation. Selection shows the native override before any fixture cleanup. Automatic routes to A. The fixture checks each successful gRPC read against `xray api bi`, then reconciles and verifies one new request to A returning 503. The core file stayed byte-for-byte identical.
+
+| Event | Outcome | Writes | Spare hits | Selection |
+| --- | --- | ---: | ---: | --- |
+| Healthy spare returns 204 | VerifiedAndRestored | 2 | 1 | Automatic |
+| Redirect 302 or HTTP timeout | FailedAndRestored | 2 | 1 | Automatic |
+| Manual override before switch | Blocked | 0 | 0 | A |
+| Manual lock, edited tag, missing config, WAN reconnect, missing WAN file or exact deadline | Blocked | 0 | 0 | Automatic |
+| Initial read unavailable | StateUnknown | 0 | 0 | Automatic |
+| Applied switch with lost acknowledgement | FailedAndRestored | 2 | 0 | Automatic |
+| Operator takeover during verification | SelectionChanged | 1 | 1 | A |
+| Reset refused before dispatch | StateUnknown | 1 | 1 | B |
+| Missing read after switch | StateUnknown | 1 | 0 | B |
+| Missing read before reset | StateUnknown | 1 | 1 | B |
+| Missing read after reset | StateUnknown | 2 | 1 | Automatic |
+| WAN reconnect or manual lock immediately after switch | FailedAndRestored | 2 | 0 | Automatic |
+| WAN reconnect during verification | FailedAndRestored | 2 | 1 | Automatic |
+| Xray restart before switch | StateUnknown | 0 | 0 | Automatic |
+| Xray restart after switch | StateUnknown | 1 | 0 | Automatic on replacement |
+| Cancel before switch | Suspended | 0 | 0 | Automatic |
+| Cancel after switch or before verification | Suspended | 1 | 0 | B |
+| Cancel after verification or before reset | Suspended | 1 | 1 | B |
+| Cancel after reset | Suspended | 2 | 1 | Automatic |
+
+The adapter discards real responses to inject missing reads and lost acknowledgement. It rejects the reset locally for the reset failure case. Restarts replace the child on the same ports. A slow responder keeps the request open for takeover and WAN injection. RPCs have a two-second deadline and HTTPS has a one-second deadline.
+
+Cancellation drops the future without returning an outcome. Cancellation and `StateUnknown` suspend the session. The fake verifies that another decision cannot issue an RPC until explicit reconciliation observes automatic selection. Only the fixture operator removes a surviving override. Normal teardown and assertion unwinding kill and reap the disposable child.
+
+**Recovery limit** — Process loss from switch dispatch until reset completion can leave B selected indefinitely. A lost reset reply requires readback. The in-memory suspension cannot survive process loss. Xray has no atomic compare-and-set and another writer using the same tag is indistinguishable. Keep the writer exclusive to the disposable child. [Phase 3](phases/03-recovery.md) covers independent recovery.
 
 ## Evidence still needed
 

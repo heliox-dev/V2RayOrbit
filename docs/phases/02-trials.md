@@ -2,7 +2,7 @@
 
 [Roadmap](../roadmap.md) · [Previous phase](01-monitor.md) · [Next phase](03-recovery.md)
 
-**State** — Active. The [trial policy](../../src/failover.rs) and [test adapter](../../tests/support/trial.rs) run only in the isolated lab. Start with P2.2. Do not add a production switch command in this phase.
+**State** — P2.1–P2.3 complete in the isolated lab. Both pinned versions passed [all 28 trial cases](../verification.md#phase-2-trial). The [trial policy](../../src/failover.rs) and [test adapter](../../tests/support/trial.rs) remain separate from the installed monitor. Continue with [P3.1](03-recovery.md#p31-model-ownership-and-transitions).
 
 **Goal** — Prove that a fresh proposal can change a new connection through one dedicated balancer and restore the original state without replacing a user's selection.
 
@@ -14,7 +14,7 @@ Keep three end-to-end cases. A healthy spare must receive one new group request.
 
 ## P2.2 Bind the trial to its original inputs
 
-**First regression** — The current lab adapter reads the configuration after confirmation. A change between the decision and that read could become the accepted baseline. Build a deterministic hook between decision completion and trial entry. Change only `manual_lock` at that point. Assert zero writes and zero new spare requests.
+**First regression** — At `9b97e0e` the adapter read the configuration after confirmation and accepted a newly set manual lock as the baseline. The `Lock` case changes only `manual_lock` between decision completion and trial entry. Require zero writes and zero new spare requests.
 
 1. Split fixture setup from confirmation. Write the test configuration once and capture its exact bytes, WAN generation, allowed pair, balancer identity and monotonic start before invoking the monitor. Avoid rereading a status file as authority.
 2. Construct a single-use decision only for a matching confirmed spare. Reject empty, mismatched, expired or future inputs. Keep the ten-second upper bound. Inject a clock for boundary tests.
@@ -39,3 +39,5 @@ Add deterministic cancellation points before and after each await that can chang
 ## Exit and rollback
 
 Run the [standard checks and both labs](../../AGENTS.md#verification). Require the mutation tests above, an unchanged core file and no write RPC connected to the installed monitor. Record exact outcomes for each failure case. The API has no atomic compare-and-set. Restrict experiments to an exclusive child process. Destroy that process on teardown, including assertion failure. Stop this phase if the lab cannot prove exclusive ownership.
+
+**Rollback** — Stop the disposable child and discard its temporary directory. If the test runner itself was killed, verify that its child exited. Never issue a reset against a shared endpoint. The installed monitor requires no rollback for these lab changes.

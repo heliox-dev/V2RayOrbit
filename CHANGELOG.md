@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add a reversible failover trial for the disposable Xray lab. The installed monitor stays read-only.
+- Bind each disposable Xray trial to a fresh confirmation, the original inputs and one child process. Suspend trials after cancellation or uncertain readback. The installed monitor stays read-only.
 - Consolidate the English guides and add phase plans and instructions for coding agents.
 - Move the HTTPS lab and SDK staging tool to Rust. Run the full suite with Cargo.
 - Correct the protobuf field for a native Xray balancer override. A manual selection now suppresses an otherwise valid proposal.

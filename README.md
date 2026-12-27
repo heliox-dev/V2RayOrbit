@@ -10,7 +10,7 @@ The monitor runs alongside one stock Xray-core instance. It leaves DNS, firewall
 
 ## Phase 2 experiment
 
-The [trial controller](src/failover.rs) can temporarily select a confirmed spare in the isolated lab. The [test adapter](tests/support/trial.rs) changes only the disposable Xray process. It checks a new HTTPS connection through the balanced inbound and restores automatic selection. The installed monitor has no write adapter. See [trial limits](docs/verification.md#phase-2-trial).
+The [trial controller](src/failover.rs) can temporarily select a confirmed spare in the isolated lab. The [test adapter](tests/support/trial.rs) checks the original configuration, WAN generation, child process and native selection before switching. It tests a new HTTPS connection and restores automatic selection only while it can verify ownership. A cancelled trial or failed reset can leave an override in place. The installed monitor has no write adapter. See [trial results and limits](docs/verification.md#phase-2-trial).
 
 ## Reproduce the local lab
 
