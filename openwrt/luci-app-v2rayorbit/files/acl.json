@@ -1,0 +1,6 @@
+{
+  "luci-app-v2rayorbit": {
+    "description": "Read the V2RayOrbit monitor report",
+    "read": { "ubus": { "v2rayorbit": ["status"] } }
+  }
+}

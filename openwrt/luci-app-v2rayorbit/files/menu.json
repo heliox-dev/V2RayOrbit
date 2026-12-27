@@ -1,0 +1,8 @@
+{
+  "admin/services/v2rayorbit": {
+    "title": "V2RayOrbit",
+    "order": 65,
+    "action": { "type": "view", "path": "v2rayorbit" },
+    "depends": { "acl": ["luci-app-v2rayorbit"] }
+  }
+}

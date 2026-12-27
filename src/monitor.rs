@@ -9,6 +9,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Serialize)]
 pub struct Report {
+    pub schema_version: u8,
+    pub manual_lock: bool,
+    pub duration_ms: u64,
+    pub requests_remaining: u32,
     pub timestamp_unix: u64,
     pub sequence: u64,
     pub target_index: usize,
@@ -122,12 +126,17 @@ impl Monitor {
     }
 
     pub async fn cycle(&mut self, cfg: &Config) -> Report {
+        let started = Instant::now();
         let generation = epoch(cfg);
         if self.window.elapsed() >= Duration::from_secs(86400) {
             self.window = Instant::now();
             self.budget.used = 0;
         }
         let mut r = Report {
+            schema_version: 1,
+            manual_lock: cfg.manual_lock,
+            duration_ms: 0,
+            requests_remaining: 0,
             timestamp_unix: 0,
             sequence: self.sequence,
             target_index: (self.sequence % 3) as usize,
@@ -165,6 +174,8 @@ impl Monitor {
             .unwrap_or_default()
             .as_secs();
         r.requests_used = self.budget.used;
+        r.requests_remaining = self.budget.limit.saturating_sub(self.budget.used);
+        r.duration_ms = started.elapsed().as_millis() as u64;
         r
     }
 

@@ -2,6 +2,9 @@ use super::config::{Config, Profile};
 use super::policy::{Budget, Reason, ResultKind, Round, Sample, decide};
 use Reason::*;
 
+#[path = "../tests/luci/reports.rs"]
+mod reports;
+
 fn round(a: &str, b: &str) -> Round {
     let sample = |v: u8| Sample {
         elapsed_ms: 100,
