@@ -173,7 +173,8 @@ def windows(v):
 def package():
     v = version()
     ipk_v, apk_v = versions(v)
-    index = feeds()
+    # Build from the reviewed snapshot. feeds() remains the explicit refresh path.
+    index = json.loads(Path("release/feeds.json").read_text())
     DIST.mkdir()
     windows(v)
     built = {}

@@ -62,9 +62,10 @@ jobs:
       - name: Build Windows ZIPs, OpenWrt IPKs and APKs
         run: |
           docker run --rm -v "$PWD:/src" -w /src alpine:3.23 sh -ec '
-            apk add --no-cache python3 curl
+            apk add --no-cache python3
             python3 release/package.py
           '
+          cargo run --locked --example preview -- verify-full dist
           cd dist
           sha256sum --check SHA256SUMS.txt
       - name: Scan release files with ClamAV before upload

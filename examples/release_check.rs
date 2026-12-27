@@ -6,46 +6,9 @@ use std::{env, path::Path, process::Command};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const NAME: &str = env!("CARGO_PKG_NAME");
 
-#[derive(Debug, PartialEq)]
-struct Versions {
-    recipe: String,
-    ipk: String,
-    apk: String,
-}
-
-fn number(s: &str) -> bool {
-    !s.is_empty() && (s == "0" || !s.starts_with('0')) && s.bytes().all(|b| b.is_ascii_digit())
-}
-
-fn versions(version: &str) -> Result<Versions, &'static str> {
-    let (base, suffix) = match version.split_once('-') {
-        Some((base, pre)) => {
-            let (phase, seq) = pre
-                .split_once('.')
-                .ok_or("expected a numbered prerelease")?;
-            if !matches!(phase, "alpha" | "beta" | "rc") || !number(seq) {
-                return Err("unsupported prerelease");
-            }
-            (base, format!("{phase}{seq}"))
-        }
-        None => (version, String::new()),
-    };
-    if base.split('.').count() != 3 || !base.split('.').all(number) {
-        return Err("expected a numeric major.minor.patch version");
-    }
-    let render = |separator: &str| {
-        if suffix.is_empty() {
-            base.to_owned()
-        } else {
-            format!("{base}{separator}{suffix}")
-        }
-    };
-    Ok(Versions {
-        recipe: render("$(if $(CONFIG_USE_APK),_,~)"),
-        ipk: format!("{}-1", render("~")),
-        apk: format!("{}-r1", render("_")),
-    })
-}
+#[path = "../release/versions.rs"]
+mod mapping;
+use mapping::{Versions, versions};
 
 fn candidate(tag: &str, recipe: &str, changes: &str) -> Result<Versions, &'static str> {
     if tag.strip_prefix('v').unwrap_or(tag) != VERSION {

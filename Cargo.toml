@@ -16,6 +16,7 @@ tonic-prost = "0.14"
 prost = "0.14"
 
 [dev-dependencies]
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [profile.release]
