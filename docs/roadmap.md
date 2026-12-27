@@ -2,7 +2,7 @@
 
 The goal is to detect a failing Xray route on resource-constrained OpenWrt devices, verify a spare and eventually recover safely. The current monitor reports a decision. Only the isolated integration tests can perform a temporary switch.
 
-**Next task for an agent** — [P4.1, reproduce the build](phases/04-openwrt.md#p41-reproduce-the-build). Start with [AGENTS.md](../AGENTS.md) and the [Phase 3 results and limits](verification.md#phase-3-recovery). Keep the default monitor read-only.
+**Next software task** — [P6.1, build the experiment](phases/06-validation.md#p61-build-the-experiment) can proceed in the lab. Read [AGENTS.md](../AGENTS.md) and the [LuCI results](verification.md#phase-5-luci). Keep [P5.3](phases/05-luci.md#p53-separate-operator-actions) open until physical recovery tests pass. Phase 4 packaging proceeds on its own branch.
 
 | Phase | Current state | Depends on | What closes the phase |
 | --- | --- | --- | --- |
@@ -10,7 +10,7 @@ The goal is to detect a failing Xray route on resource-constrained OpenWrt devic
 | [2. Reversible trials](phases/02-trials.md) | Complete in the isolated lab | 1 | Fresh decisions, verified traffic, reset and conflict tests |
 | [3. Supervised recovery](phases/03-recovery.md) | Complete in the isolated lab and emulated OpenWrt | 2 | Independent recovery after crashes and stale ownership |
 | [4. OpenWrt packages and hardware](phases/04-openwrt.md) | SDK staging implemented, device tests open | 1 for monitoring, 3 for control | Install, upgrade, removal and resource evidence by target |
-| [5. LuCI and operator controls](phases/05-luci.md) | Planned | 1 and a working Phase 4 status service | Accurate, permission-limited status and manual control |
+| [5. LuCI and operator controls](phases/05-luci.md) | Read-only UI tested on two guest releases, operator actions blocked on hardware | 1 and a working Phase 4 status service | Accurate, permission-limited status and manual control |
 | [6. Network and performance validation](phases/06-validation.md) | Planned | 1 and 4 for detection, 3 for recovery | Reproducible benchmarks and scoped field results |
 | [7. Release and maintenance](phases/07-release.md) | Planned | Evidence from 4–6 for each shipped feature | Repeatable builds, verified assets, rollback and support limits |
 | [8. Optional extensions](phases/08-extensions.md) | Deferred proposals | Stable baseline from 7 | Separate evidence and opt-in review for each extension |

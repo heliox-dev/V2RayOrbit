@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an optional read-only LuCI page under Services → V2RayOrbit. Version 1 reports include the manual lock, cycle duration and remaining request budget.
+
 - Add a separate lab recovery guard with bounded leases, ownership checks, a manual freeze and verified return to the primary. Exercise worker loss under procd on a disposable OpenWrt image.
 
 - Bind each disposable Xray trial to a fresh confirmation, the original inputs and one child process. Suspend trials after cancellation or uncertain readback. The installed monitor stays read-only.

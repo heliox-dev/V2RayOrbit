@@ -4,7 +4,7 @@
 
 **V2RayOrbit** is a Rust monitor for OpenWrt. It checks whether a spare Xray route can reach the same HTTPS destinations as a failing active route. The installed alpha only reports recommendations.
 
-[OpenWrt setup](docs/openwrt.md) · [Reading a report](#reading-a-report) · [Test record](docs/verification.md) · [Roadmap](docs/roadmap.md) · [Agent guide](AGENTS.md) · [Security](SECURITY.md)
+[OpenWrt setup](docs/openwrt.md) · [LuCI status](docs/luci.md) · [Reading a report](#reading-a-report) · [Test record](docs/verification.md) · [Roadmap](docs/roadmap.md) · [Agent guide](AGENTS.md) · [Security](SECURITY.md)
 
 The monitor runs alongside one stock Xray-core instance. It leaves DNS, firewall rules and routing unchanged. If both paths fail together, it withholds the recommendation.
 
@@ -45,6 +45,8 @@ v2rayorbit watch config.local.json /tmp/v2rayorbit/status.json
 `check` validates configuration and client construction. `once` emits one JSON snapshot. `watch` emits one per cycle. A final path selects an atomic snapshot file in a pre-existing private directory. Use a dedicated output file. A successful `once` exit means a report was produced. Read its `reason` to assess the path.
 
 ## Reading a report
+
+The optional [LuCI package](docs/luci.md) shows the saved report under **Services → V2RayOrbit**. Version 1 reports include the configured manual lock, cycle duration and remaining HTTP request budget. Refreshing the page sends no probes.
 
 | Reason | Interpretation and next step |
 | --- | --- |

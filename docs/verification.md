@@ -112,6 +112,25 @@ These are individual lab observations. With both workers stopped, the fixture de
 
 **Remaining risk** — The live supervisor retains the child handle and knows about the injected same-tag writer. A real shared Xray API cannot prove that identity. Without the live owner, guard or readable matching state, an override may survive indefinitely. The guard reports uncertainty and stops. [Freeze and rollback](recovery-lab.md#freeze-stop-and-rollback) apply only to the disposable fixture. Persistent control remains disabled.
 
+## Phase 5 LuCI
+
+Local run on 2026-12-27 for [the view](../openwrt/luci-app-v2rayorbit/files/v2rayorbit.js) and [tests](../tests/luci/browser.cjs) at `96991a2d4479d9460aa3e5407babb5368e2b86ea` on `phase5/luci-status`, based on `6971b77`. The ongoing Phase 4 worktree was left separate. Reproduce the checks with the [LuCI guide](luci.md#reproduce-the-checks).
+
+- Windows x86-64, Rust 1.101.0, fresh target directory. Formatting, Clippy with warnings denied, 17 policy, 29 monitor and 3 staging tests passed. The example validated. Both external tests passed separately on Xray 26.11.9 and 26.12.22. Hook syntax and the status-only method list passed.
+- Chrome 159.0.8154.113, Node 26.7.0 and Playwright Core 1.66.1. All 12 serialized reasons, legacy reports, absent hints, null pairs, unknown votes, malformed data, unsupported schema and missing snapshots passed. The synthetic tag stayed out of rendered content and console logs. Browser storage stayed empty.
+- A delayed RPC crossed the ten-second expiry with no duplicate poll. Rejections cleared the evidence and retries reached the 60-second cap. Hidden tabs, stale replies, page restoration, clock stalls, backwards time, lost permission, keyboard refresh and 200% CSS zoom passed. The workflow was exercised locally. No hosted CI result is claimed.
+
+| QEMU x86-64 snapshot | Stock LuCI | SDK package installed and removed |
+| --- | --- | --- |
+| OpenWrt 24.10.5 r29087-d9c5716d1d | 25.340.26705~d88390b | `luci-app-v2rayorbit_1.0.0-r1_all.ipk` |
+| OpenWrt 25.12.1 r32768-b21cfa8f8c | 26.075.80566~6efa8ae | `luci-app-v2rayorbit-1.0.0-r1.apk` |
+
+Both guests used the existing Phase 4 alpha r2 monitor packages for compatibility. The separately staged x86-64 musl binary produced a version 1 `wan_down` report through the same status file. A synthetic confirmed report supplied the two-round screen check with the browser clock aligned to the fixture. The installed scripts and styles matched source hashes. Checked both pages at 1160 × 910, 320 × 680 and 1280 × 910 with 200% CSS zoom. No horizontal overflow at the narrow or zoomed sizes.
+
+On each guest the [HTTP ACL test](../tests/luci/acl.sh) returned `-32002` for anonymous and unrelated authenticated sessions and `0` for the reader. Allow rpcd to finish reloading before querying it. A call immediately after install on 24.10.5 briefly returned object not found. After removal the menu, assets and ACL were gone, all three new HTTP sessions were denied, and the CLI and local ubus still reported `wan_down`. The stock login page can issue pre-authentication access errors. Authenticated status reads succeeded.
+
+No physical router, control permission, operator mutation or hardware recovery was tested. P5.3 remains open. Browser fixtures demonstrate rendering and timing only.
+
 ## Evidence still needed
 
 Use the [OpenWrt lifecycle and hardware plan](phases/04-openwrt.md) and [network validation protocol](phases/06-validation.md) for future runs. Report the exact commit, platform and test environment with each result. Keep untested combinations visible.

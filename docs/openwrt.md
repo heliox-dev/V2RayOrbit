@@ -57,4 +57,6 @@ cat /var/run/v2rayorbit/status.json
 ubus call v2rayorbit status
 ```
 
-rpcd discovers the executable plugin when loaded. No web ACL is granted. If it has not been discovered, use the snapshot file. Stop with /etc/init.d/v2rayorbit stop and disable with /etc/init.d/v2rayorbit disable. Restart the monitor when editing JSON. Verify actual resident memory, transfer volume, flash use and overhead with the installed Xray before relying on any profile.
+rpcd discovers the executable plugin when loaded. The monitor alone grants no web ACL. If it has not been discovered, use the snapshot file. For a read-only page under **Services → V2RayOrbit**, install the [optional LuCI package](luci.md).
+
+Stop with /etc/init.d/v2rayorbit stop and disable with /etc/init.d/v2rayorbit disable. Restart the monitor when editing JSON. Verify actual resident memory, transfer volume, flash use and overhead with the installed Xray before relying on any profile.
