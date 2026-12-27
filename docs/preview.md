@@ -6,6 +6,28 @@ Use a clean checkout for the monitor and a separate output directory. Neither ch
 
 ## Full matrix
 
+### Signed manifests
+
+The P7.2 workflow for pushes to `build/phase7-preview` signs both checksum manifests after Defender and native Windows ARM64 validation. It uses a separate job with no checkout and no release permissions. Packages remain unsigned by opkg, apk and Authenticode. Verify the GitHub build attestation before installing anything. For an older run without attestations, use the historical verification record only.
+
+Download `release-files`, `preview-evidence` and `provenance` from the same successful run into separate empty directories. Use the reviewed 40-character commit as `SHA` and the downloaded JSON bundle path as `BUNDLE`. From their parent directory run the following in Bash with GitHub CLI.
+
+```sh
+set -eu
+repo=heliox-dev/V2RayOrbit
+for manifest in release-files/SHA256SUMS.txt preview-evidence/EVIDENCE.sha256
+do
+  gh attestation verify "$manifest" --repo "$repo" --bundle "$BUNDLE" \
+    --signer-workflow "$repo/.github/workflows/release.yml" \
+    --source-digest "$SHA" --source-ref refs/heads/build/phase7-preview
+  (cd "$(dirname "$manifest")" && sha256sum --strict -c "$(basename "$manifest")")
+done
+```
+
+The evidence archive includes the Git source, changelog, feed snapshot, project license, Cargo notices and Rust library notices for the inventory toolchain and pinned Linux nightly. `TARGETS.json` maps each build to its Rust base target. `DEPENDENCIES.json` records Cargo resolution by base target, including build and test dependencies. See `release/cross.py` in the source archive for the six custom target overrides. This inventory excludes toolchain internals, OS libraries and separately installed services from the crate counts. The package runtime requires Xray, rpcd and jsonfilter.
+
+### Package verification
+
 Match the workflow's head commit and branch to the [verification record](verification.md#phase-72-hosted-preview). Check the package and scan jobs succeeded and publication was skipped. Compare the downloaded `release-files.zip` SHA-256 with the artifact digest for that run before unpacking it into an empty `dist` directory. Run the checks below from the tested commit. A later documentation commit can change files included in the Windows ZIPs.
 
 The [feed snapshot](../release/feeds.json) records the package format and sorted package architectures for eight release branches and the snapshot feed, collected on 2026-12-27. Its SHA-256 is `5d8a3ce3fcec82648379ea318a3b14045836e3652af726add4391f3224b6892e`. It pins the branch and CPU list. The [cross builder](../release/targets.py) separately pins the compiler archives. Guest Xray packages are resolved by each guest's feed.

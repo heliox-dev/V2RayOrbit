@@ -72,12 +72,47 @@ fn notices(packages: &BTreeMap<String, Crate>) -> Result<String> {
 }
 
 pub fn prepare(dir: &Path, source: &Path) -> Result<()> {
+    collect(
+        dir,
+        source,
+        LOCAL.iter().map(|t| t.1).chain(["x86_64-pc-windows-gnu"]),
+    )
+}
+
+fn matrix(text: &str) -> Result<BTreeMap<String, String>> {
+    let rows: BTreeMap<String, String> = serde_json::from_str(text)?;
+    let unique: BTreeSet<_> = rows.values().collect();
+    let windows = ["i686", "x86_64", "aarch64"];
+    if rows.len() != 19
+        || unique.len() != 19
+        || rows.values().filter(|v| v.contains("-linux-")).count() != 16
+        || windows
+            .iter()
+            .any(|arch| !unique.contains(&format!("{arch}-pc-windows-msvc")))
+    {
+        return Err("incomplete or duplicate hosted targets".into());
+    }
+    Ok(rows)
+}
+
+pub fn hosted(dir: &Path, source: &Path, targets: &Path) -> Result<()> {
+    let rows = matrix(&fs::read_to_string(targets)?)?;
+    fs::create_dir(dir)?;
+    collect(dir, source, rows.values().map(String::as_str))?;
+    fs::write(
+        dir.join("TARGETS.json"),
+        serde_json::to_string_pretty(&rows)? + "\n",
+    )?;
+    Ok(())
+}
+
+fn collect<'a>(dir: &Path, source: &Path, targets: impl Iterator<Item = &'a str>) -> Result<()> {
     if !run(source, "git", &["status", "--porcelain"])?.is_empty() {
         return Err("prepare from a clean checkout".into());
     }
     let commit = run(source, "git", &["rev-parse", "HEAD"])?;
     let mut packages = BTreeMap::new();
-    for target in LOCAL.iter().map(|t| t.1).chain(["x86_64-pc-windows-gnu"]) {
+    for target in targets {
         let data: Value = serde_json::from_str(&run(
             source,
             "cargo",
@@ -143,4 +178,20 @@ pub fn prepare(dir: &Path, source: &Path) -> Result<()> {
     )?;
     println!("{} crates from {commit}", packages.len());
     Ok(())
+}
+
+#[test]
+fn require_all_distinct_platforms() {
+    let mut rows: BTreeMap<_, _> = (0..16)
+        .map(|i| (i.to_string(), format!("cpu{i}-linux-musl")))
+        .collect();
+    for arch in ["i686", "x86_64", "aarch64"] {
+        rows.insert(arch.into(), format!("{arch}-pc-windows-msvc"));
+    }
+    let check = |r: &BTreeMap<String, String>| matrix(&serde_json::to_string(r).unwrap());
+    assert!(check(&rows).is_ok());
+    rows.insert("1".into(), rows["0"].clone());
+    assert!(check(&rows).is_err());
+    rows.remove("1");
+    assert!(check(&rows).is_err());
 }

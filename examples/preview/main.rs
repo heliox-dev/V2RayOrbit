@@ -170,8 +170,11 @@ fn verify(dir: &Path, lab: bool) -> Result<()> {
 
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
-    const USAGE: &str = "usage: preview prepare-lab DIR CLEAN_SOURCE BIN | seal-lab DIR | verify-lab DIR | verify-full DIR";
+    const USAGE: &str = "usage: preview inventory-full DIR CLEAN_SOURCE TARGETS_JSON | prepare-lab DIR CLEAN_SOURCE BIN | seal-lab DIR | verify-lab DIR | verify-full DIR";
     match args.as_slice() {
+        [cmd, output, source, targets] if cmd == "inventory-full" => {
+            inventory::hosted(Path::new(output), Path::new(source), Path::new(targets))?;
+        }
         [cmd, output, source, bin] if cmd == "prepare-lab" => {
             let dir = Path::new(output);
             if dir.join(SUMS).exists() {

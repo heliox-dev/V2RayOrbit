@@ -68,13 +68,36 @@ jobs:
           cargo run --locked --example preview -- verify-full dist
           cd dist
           sha256sum --check SHA256SUMS.txt
+      - name: Prepare source, dependency inventory and notices
+        run: |
+          PYTHONPATH=release python3 -B - <<'PY' > "$RUNNER_TEMP/targets.json"
+          import json
+          from targets import TARGETS, WINDOWS
+          print(json.dumps({k: v.rust for k, v in TARGETS.items()} |
+                           {"windows-" + k: v + "-pc-windows-msvc" for k, v in WINDOWS.items()}))
+          PY
+          rustup component add rust-docs
+          cargo fetch --locked
+          out="$RUNNER_TEMP/evidence"
+          cargo run --locked --example preview -- inventory-full "$out" . "$RUNNER_TEMP/targets.json"
+          rustup toolchain install nightly-2026-12-15 --profile minimal --component rust-docs
+          cp "$(rustc +nightly-2026-12-15 --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$out/RUST-NIGHTLY.html"
+          git archive --prefix=V2RayOrbit/ --format=tar.gz -o "$out/source.tar.gz" "$GITHUB_SHA"
+          cp docs/preview.md CHANGELOG.md release/feeds.json "$out/"
+          (cd "$out" && sha256sum * > EVIDENCE.sha256 && sha256sum -c EVIDENCE.sha256)
       - name: Scan release files with ClamAV before upload
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends clamav
           sudo systemctl stop clamav-freshclam || true
           sudo freshclam
-          clamscan --recursive --infected --alert-exceeds-max dist
+          clamscan --recursive --infected --alert-exceeds-max dist "$RUNNER_TEMP/evidence"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-evidence
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: release-files
@@ -117,8 +140,60 @@ jobs:
           }
           ./release/scan.ps1 -Files $files
 
-  publish:
+  arm64:
     needs: scan
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist
+      - name: Run the scanned Windows ARM64 package natively
+        run: |
+          if ($env:PROCESSOR_ARCHITECTURE -ne 'ARM64') { throw 'Expected ARM64 runner' }
+          $zip = @(Get-ChildItem dist/*-windows-arm64.zip)
+          if ($zip.Count -ne 1) { throw 'Expected one ARM64 ZIP' }
+          $hash = (Get-FileHash $zip[0]).Hash
+          if ((Get-Content dist/SHA256SUMS.txt) -notcontains "$hash  $($zip[0].Name)") { throw 'Invalid checksum' }
+          Expand-Archive $zip[0] -DestinationPath package
+          $version = & ./package/v2rayorbit.exe --version
+          if ($LASTEXITCODE -or $version -ne ('v2rayorbit ' + ($zip[0].Name -replace '^V2RayOrbit-|-windows-arm64.zip$',''))) { throw 'Version mismatch' }
+          & ./package/v2rayorbit.exe check ./package/examples/monitor.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  provenance:
+    needs: arm64
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/build/phase7-preview' || github.ref_type == 'tag')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: preview-evidence
+          path: evidence
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        id: attest
+        with:
+          subject-path: |
+            dist/SHA256SUMS.txt
+            evidence/EVIDENCE.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: provenance
+          path: ${{ steps.attest.outputs.bundle-path }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: provenance
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
