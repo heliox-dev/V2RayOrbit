@@ -1,4 +1,4 @@
-//! The only Xray writer. Compiled exclusively into the integration test.
+//! Disposable Xray RPCs. Compiled exclusively into the integration test.
 use super::{Core, HOST, MONITOR, NAMES, Process, Responder, SLOW};
 use prost::Message;
 use reqwest::{Certificate, Client, Proxy, redirect::Policy};
@@ -95,7 +95,7 @@ struct Lab<'a, 'b> {
     cancelled: &'a Notify,
 }
 
-async fn connect(api: u16) -> Channel {
+pub(super) async fn connect(api: u16) -> Channel {
     Endpoint::from_shared(format!("http://{HOST}:{api}"))
         .unwrap()
         .connect_timeout(RPC_TIMEOUT)
@@ -104,16 +104,16 @@ async fn connect(api: u16) -> Channel {
         .unwrap()
 }
 
-impl Lab<'_, '_> {
-    async fn call<I, O>(&mut self, path: &'static str, msg: I) -> Option<O>
+impl Core<'_> {
+    async fn call<I, O>(&mut self, channel: &Channel, path: &'static str, msg: I) -> Option<O>
     where
         I: Message + Send + Sync + 'static,
         O: Message + Default + Send + Sync + 'static,
     {
-        let mut client = Grpc::new(self.channel.clone());
+        let mut client = Grpc::new(channel.clone());
         tokio::time::timeout(RPC_TIMEOUT, async {
             client.ready().await.ok()?;
-            if !self.core.alive() {
+            if !self.alive() {
                 return None;
             }
             let mut request = tonic::Request::new(msg);
@@ -133,16 +133,36 @@ impl Lab<'_, '_> {
         .flatten()
     }
 
-    async fn readback(&mut self) -> Option<String> {
+    pub(super) async fn read_tag(&mut self, channel: &Channel) -> Option<String> {
         let info: Info = self
             .call(
+                channel,
                 "/xray.app.router.command.RoutingService/GetBalancerInfo",
                 GetBalancerInfoRequest {
-                    tag: self.core.group.into(),
+                    tag: self.group.into(),
                 },
             )
             .await?;
-        let tag = info.balancer?.selected?.target;
+        Some(info.balancer?.selected?.target)
+    }
+
+    pub(super) async fn write_tag(&mut self, channel: &Channel, target: &str) -> bool {
+        self.call::<_, Empty>(
+            channel,
+            "/xray.app.router.command.RoutingService/OverrideBalancerTarget",
+            OverrideBalancerTargetRequest {
+                tag: self.group.into(),
+                target: target.into(),
+            },
+        )
+        .await
+        .is_some()
+    }
+}
+
+impl Lab<'_, '_> {
+    async fn readback(&mut self) -> Option<String> {
+        let tag = self.core.read_tag(&self.channel).await?;
         assert_eq!(tag, self.core.selection(), "CLI and RPC disagree");
         Some(tag)
     }
@@ -261,16 +281,7 @@ impl Control for Lab<'_, '_> {
             return false; // reject the reset locally before dispatch
         }
         self.writes.push(target.into());
-        let result: Option<Empty> = self
-            .call(
-                "/xray.app.router.command.RoutingService/OverrideBalancerTarget",
-                OverrideBalancerTargetRequest {
-                    tag: self.core.group.into(),
-                    target: target.into(),
-                },
-            )
-            .await;
-        if result.is_none() {
+        if !self.core.write_tag(&self.channel, target).await {
             return false;
         }
         self.boundary(if reset { AfterReset } else { AfterSwitch })

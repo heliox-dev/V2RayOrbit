@@ -1,3 +1,4 @@
+pub mod recovery;
 pub mod trial;
 use rustls::{
     ServerConfig, ServerConnection, StreamOwned,
@@ -22,7 +23,10 @@ pub const MONITOR: &str = env!("CARGO_BIN_EXE_v2rayorbit");
 pub struct Workspace(pub PathBuf);
 impl Workspace {
     pub fn new() -> Self {
-        let dir = env::temp_dir().join(format!("v2rayorbit-lab-{}", std::process::id()));
+        Self::named("lab")
+    }
+    pub fn named(name: &str) -> Self {
+        let dir = env::temp_dir().join(format!("v2rayorbit-{name}-{}", std::process::id()));
         let builder = fs::DirBuilder::new();
         #[cfg(unix)]
         let builder = {
@@ -166,6 +170,19 @@ impl<'a> Core<'a> {
 }
 
 pub fn certificates(root: &Path) -> Arc<ServerConfig> {
+    if let Some(dir) = env::var_os("ORBIT_TEST_CERTS") {
+        for name in ["leaf.pem", "leaf.key", "ca.pem"] {
+            fs::copy(Path::new(&dir).join(name), root.join(name)).unwrap();
+        }
+    } else {
+        generate_certificates(root);
+    }
+    let cert = CertificateDer::from_pem_file(root.join("leaf.pem")).unwrap();
+    let key = PrivateKeyDer::from_pem_file(root.join("leaf.key")).unwrap();
+    server_tls(cert, key)
+}
+
+fn generate_certificates(root: &Path) {
     let openssl = |args: &[&str]| {
         let result = Command::new(env::var_os("OPENSSL").unwrap_or_else(|| "openssl".into()))
             .current_dir(root)
@@ -234,8 +251,9 @@ pub fn certificates(root: &Path) -> Arc<ServerConfig> {
         "-extfile",
         "extensions",
     ]);
-    let cert = CertificateDer::from_pem_file(root.join("leaf.pem")).unwrap();
-    let key = PrivateKeyDer::from_pem_file(root.join("leaf.key")).unwrap();
+}
+
+fn server_tls(cert: CertificateDer<'static>, key: PrivateKeyDer<'static>) -> Arc<ServerConfig> {
     // Match the monitor's existing ring backend in this loopback-only fixture.
     #[allow(deprecated)]
     let provider = rustls::crypto::ring::default_provider();

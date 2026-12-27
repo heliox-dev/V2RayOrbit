@@ -13,6 +13,12 @@ use std::{
 use support::*;
 
 #[test]
+#[ignore = "isolated Xray recovery lab with separate worker processes"]
+fn supervised_recovery() {
+    recovery::run();
+}
+
+#[test]
 #[ignore = "set XRAY_BIN to an official Xray executable and install OpenSSL 3"]
 fn loopback() {
     let workspace = Workspace::new();
