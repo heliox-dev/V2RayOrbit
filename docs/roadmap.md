@@ -1,14 +1,14 @@
 # V2RayOrbit engineering roadmap
 
-The goal is to detect a failing Xray route on resource-constrained OpenWrt devices, verify a spare and eventually recover safely. The current monitor reports a decision. Only the isolated integration test can perform a temporary switch.
+The goal is to detect a failing Xray route on resource-constrained OpenWrt devices, verify a spare and eventually recover safely. The current monitor reports a decision. Only the isolated integration tests can perform a temporary switch.
 
-**Next task for an agent** — [P3.1, model ownership and transitions](phases/03-recovery.md#p31-model-ownership-and-transitions). Start with [AGENTS.md](../AGENTS.md) and the [Phase 2 fault results](verification.md#phase-2-trial). Keep the default monitor read-only.
+**Next task for an agent** — [P4.1, reproduce the build](phases/04-openwrt.md#p41-reproduce-the-build). Start with [AGENTS.md](../AGENTS.md) and the [Phase 3 results and limits](verification.md#phase-3-recovery). Keep the default monitor read-only.
 
 | Phase | Current state | Depends on | What closes the phase |
 | --- | --- | --- | --- |
 | [1. Read-only monitor](phases/01-monitor.md) | Implemented and lab-tested | Stock Xray and two pinned paths | Reproducible routing, bounded probes and privacy tests |
 | [2. Reversible trials](phases/02-trials.md) | Complete in the isolated lab | 1 | Fresh decisions, verified traffic, reset and conflict tests |
-| [3. Supervised recovery](phases/03-recovery.md) | Planned | 2 | Independent recovery after crashes and stale ownership |
+| [3. Supervised recovery](phases/03-recovery.md) | Complete in the isolated lab and emulated OpenWrt | 2 | Independent recovery after crashes and stale ownership |
 | [4. OpenWrt packages and hardware](phases/04-openwrt.md) | SDK staging implemented, device tests open | 1 for monitoring, 3 for control | Install, upgrade, removal and resource evidence by target |
 | [5. LuCI and operator controls](phases/05-luci.md) | Planned | 1 and a working Phase 4 status service | Accurate, permission-limited status and manual control |
 | [6. Network and performance validation](phases/06-validation.md) | Planned | 1 and 4 for detection, 3 for recovery | Reproducible benchmarks and scoped field results |

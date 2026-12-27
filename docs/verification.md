@@ -1,22 +1,24 @@
 # Verification record · 0.1.0-alpha.1
 
-The [Phase 2 run](#phase-2-trial) used Windows x86-64, Rust 1.101.0, GNU tools, OpenSSL 3.5.7 and the locked dependencies. This is a development record. It does not certify performance on a router.
+The [Phase 2](#phase-2-trial) and [Phase 3](#phase-3-recovery) runs used Windows x86-64, Rust 1.101.0, GNU tools, OpenSSL 3.5.7 and the locked dependencies. Phase 3 also ran in an emulated OpenWrt guest. This is a development record. It does not certify performance on a router.
 
 | Area | Result |
 | --- | --- |
 | Rust formatting and Clippy with warnings denied | Passed |
 | Monitor unit suite | 27 passed, including enumeration of 729 single-round combinations |
 | Trial policy | 10 passed, including expiry, takeover, reconciliation and cancellation |
+| Recovery policy and journal | 7 passed, including stale acknowledgements, hold time and ownership conflicts |
 | SDK staging tests | 3 passed, including rejection of incompatible headers and existing destinations |
-| Xray Windows x86-64 26.11.9 | 20 monitor scenarios and 28 trial cases passed |
-| Xray Windows x86-64 26.12.22 | 20 monitor scenarios and 28 trial cases passed |
+| Xray Windows x86-64 26.11.9 | 20 monitor, 28 trial and 25 recovery cases passed |
+| Xray Windows x86-64 26.12.22 | 20 monitor, 28 trial and 25 recovery cases passed |
+| OpenWrt 24.10.5 x86-64 under QEMU, Xray 26.12.22 | 25 recovery cases passed with procd |
 | Static release builds | aarch64-unknown-linux-musl, armv7-unknown-linux-musleabihf, x86_64-unknown-linux-musl |
 | SDK staging | Three locally built binaries accepted in independent package directories |
 | OpenWrt scripts | Bash POSIX syntax checks and RPC method listing passed |
 
 ## Reproduction and limits
 
-The ordinary suite skips the external integration test by design. Run it explicitly once per core using the [reproduction commands](../AGENTS.md#verification). The Linux build, package staging and OpenWrt script results describe earlier work. The linked GitHub runs predate the Phase 2 changes.
+The ordinary suite skips both external integration tests by design. Run them explicitly once per core using the [reproduction commands](../AGENTS.md#verification). The three-target build, package staging and OpenWrt script results describe earlier work. The linked GitHub runs predate the Phase 2 changes.
 
 The [initial Linux workflow](https://github.com/heliox-dev/V2RayOrbit/commit/b0096e0bd1c16ae73fb1bc1051fa95aed28979e1) passed all six jobs with 19 scenarios. The Rust suite preserves these and adds a regression test that sets a manual selection with Xray's own CLI and checks that the monitor returns `override_present`.
 
@@ -31,7 +33,7 @@ The two upstream Windows ZIP digests were checked before extraction.
 | 26.11.9 | 1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d |
 | 26.12.22 | 911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d |
 
-Linux binaries were cross-compiled and checked for expected ELF machine and lack of an interpreter. The initial workflow ran the Linux x86-64 lab, built all three Linux targets and exercised SDK staging. Actual OpenWrt SDK package compilation, device installation and procd and rpcd runtime behavior remain unverified. No physical router, Iranian access line or 24-hour resource benchmark was available. No relative performance or compatibility guarantee follows from these checks.
+Linux binaries were cross-compiled and checked for expected ELF machine and lack of an interpreter. The initial workflow ran the Linux x86-64 lab, built all three Linux targets and exercised SDK staging. Actual OpenWrt SDK package compilation, device installation and the packaged monitor's procd and rpcd lifecycle remain unverified. No physical router, Iranian access line or 24-hour resource benchmark was available. No relative performance or compatibility guarantee follows from these checks.
 
 ## Phase 2 trial
 
@@ -68,6 +70,47 @@ The adapter discards real responses to inject missing reads and lost acknowledge
 Cancellation drops the future without returning an outcome. Cancellation and `StateUnknown` suspend the session. The fake verifies that another decision cannot issue an RPC until explicit reconciliation observes automatic selection. Only the fixture operator removes a surviving override. Normal teardown and assertion unwinding kill and reap the disposable child.
 
 **Recovery limit** — Process loss from switch dispatch until reset completion can leave B selected indefinitely. A lost reset reply requires readback. The in-memory suspension cannot survive process loss. Xray has no atomic compare-and-set and another writer using the same tag is indistinguishable. Keep the writer exclusive to the disposable child. [Phase 3](phases/03-recovery.md) covers independent recovery.
+
+## Phase 3 recovery
+
+Local run on 2026-12-27 at `377ad8c6615e756d8c54b2db79c76f1a9d41434e` on `phase3/supervised-recovery`, based on `dddd5fc`. Formatting, Clippy with warnings denied, all 47 ordinary tests, sample configuration validation and Git whitespace checks passed. Both Windows cores passed the complete ignored suite. The cross-compiled x86-64 musl monitor contained the read method and neither the override RPC nor the worker entry variable.
+
+The [guest procedure](recovery-lab.md#run-with-procd-in-a-disposable-guest) used QEMU 11.2.0 with TCG, two virtual CPUs, 768 MiB RAM, no NIC and a snapshot of OpenWrt 24.10.5 x86-64 generic ext4 combined, revision r29087-d9c5716d1d. The compressed image SHA-256 was `5b854a7a2909a0b21887ba9be773b0964eb28fef81d6b8399d32a0f270a5d8ff`. The Linux Xray 26.12.22 archive matched the [CI digest](../.github/workflows/ci.yml). The guest ran only the recovery suite. The supervisor verified the guard PID through ubus, killed the guard and confirmed procd registered the replacement.
+
+All three runs matched the table below. Writes count the controller's switch and guard's reset, excluding fixture injection and cleanup. The last two columns show native selection and a fresh HTTPS request before operator cleanup. A 503 on A proves restoration to a still-unhealthy primary. No unauthorized write or direct fallback was observed.
+
+| Injected event | Guard result | Writes | Override | Next request |
+| --- | --- | ---: | --- | --- |
+| Controller killed in Observing | No lease | 0 | Automatic | A 503 |
+| Controller killed in Prepared or Suspended | No switch | 0 | Automatic | A 503 |
+| Controller killed in Verifying, Active or Restoring | Restored | 2 | Automatic | A 503 |
+| Controller killed after switch before reply | Restored on real lease expiry | 2 | Automatic | A 503 |
+| Guard lost before dispatch | Controller vetoed switch | 0 | Automatic | A 503 |
+| Guard killed while active, restarted and frozen | Restored | 2 | Automatic | A 503 |
+| Both workers stopped, then guard restarted | Restored after gap | 2 | Automatic | A 503 |
+| Incomplete temporary file | Intact record restored | 2 | Automatic | A 503 |
+| Corrupt committed record | Invalid | 1 | B | B 204 |
+| Core replaced on same ports | Identity mismatch | 1 | Automatic on replacement | A 503 |
+| Stale boot, edited configuration or WAN replacement | Identity mismatch | 1 | B | B 204 |
+| Four timed-out guard observations | Unavailable | 1 | B | B 204 |
+| Monotonic clock rollback | Clock error | 1 | B | B 204 |
+| Operator selects A | Selection changed | 1 | A | A 503 |
+| Known operator writes the same spare tag | Ownership lost | 1 | B | B 204 |
+| Competing controller denied, then freeze | Restored | 2 | Automatic | A 503 |
+| Manual freeze or unhealthy spare | Restored | 2 | Automatic | A 503 |
+| Primary recovered in two fresh rounds | Restored | 2 | Automatic | A 204 |
+| Reset refused before dispatch | Reset failed | 1 | B | B 204 |
+
+| Single-run measurement | Windows 26.11.9 | Windows 26.12.22 | OpenWrt 26.12.22 |
+| --- | ---: | ---: | ---: |
+| Guard crash to replacement ready | 24 ms | 25 ms | 1,071 ms |
+| Both workers absent until guard ready | 267 ms | 267 ms | 341 ms |
+| Switch to first verified B response in the return case | 37 ms | 34 ms | 42 ms |
+| Reset to first verified A response in the return case | 4 ms | 4 ms | 17 ms |
+
+These are individual lab observations. With both workers stopped, the fixture deliberately waits 250 ms and confirms B still serves traffic during that interval. The test advances the monotonic clock to exercise expiry in most crash cases. The lost-reply case waits for the real three-second lease. Clock rollback, stale boot, API deadline loss and reset refusal are injected at the fixture boundary. No physical router was tested.
+
+**Remaining risk** — The live supervisor retains the child handle and knows about the injected same-tag writer. A real shared Xray API cannot prove that identity. Without the live owner, guard or readable matching state, an override may survive indefinitely. The guard reports uncertainty and stops. [Freeze and rollback](recovery-lab.md#freeze-stop-and-rollback) apply only to the disposable fixture. Persistent control remains disabled.
 
 ## Evidence still needed
 

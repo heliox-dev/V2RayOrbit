@@ -17,6 +17,7 @@ Start with the [roadmap](docs/roadmap.md). Each linked plan has task IDs, depend
 | Scheduling and decisions | [monitor](src/monitor.rs), [policy](src/policy.rs), [unit tests](src/tests.rs) | Replay a passing case and a veto with the same samples. |
 | Network observations | [probe](src/probe.rs), [Xray reader](src/xray.rs) | Verify both pinned cores and both responders. |
 | Experimental control | [trial policy](src/failover.rs), [lab adapter](tests/support/trial.rs) | Check the selected target, real traffic and reset separately. |
+| Supervised recovery | [policy](src/recovery.rs), [workers](tests/support/recovery/worker.rs), [supervisor](tests/support/recovery/supervisor.rs) | Run the [recovery lab](docs/recovery-lab.md) and verify ownership, guard restart and the next request. |
 | Test environment | [integration test](tests/xray_lab.rs), [fixtures](tests/support/mod.rs) | Use the child Xray process created by the test. |
 | OpenWrt | [staging](examples/stage.rs), [recipe](openwrt/v2rayorbit/Makefile), [hooks](openwrt/v2rayorbit/files) | Stage into a new directory and check disabled defaults. |
 
@@ -42,7 +43,7 @@ git diff --check
 git diff --cached --check
 ```
 
-The external integration test is ignored in the ordinary suite. Run it explicitly for probe, policy, lifecycle, Xray, TLS or lab changes. Supply an absolute executable path for each version, one run at a time. OpenSSL 3 generates ephemeral certificates. See the [Windows instructions](README.md#reproduce-the-local-lab).
+The external integration tests are ignored in the ordinary suite. Run both explicitly for probe, policy, lifecycle, Xray, TLS or lab changes. Supply an absolute executable path for each version, one run at a time. OpenSSL 3 generates ephemeral certificates. See the [Windows instructions](README.md#reproduce-the-local-lab).
 
 ```sh
 XRAY_BIN=/absolute/path/to/xray cargo test --locked --test xray_lab -- --ignored --nocapture

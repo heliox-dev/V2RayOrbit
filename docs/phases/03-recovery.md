@@ -2,13 +2,13 @@
 
 [Roadmap](../roadmap.md) · [Previous phase](02-trials.md) · [Next phase](04-openwrt.md)
 
-**State** — Planned. Requires Phase 2 fault tests. The components below are proposals. Keep the default build read-only and use a disposable router image for fault injection.
+**State** — P3.1–P3.3 complete in the disposable lab. [All 25 recovery cases](../verification.md#phase-3-recovery) passed with both pinned cores on Windows and with Xray 26.12.22 under procd on an emulated OpenWrt guest. [Reproduction and stop procedure](../recovery-lab.md). The installed monitor remains read-only. General enablement is blocked.
 
 **Goal** — Recover from a failed path even when the controller exits between applying and verifying a change. Support one explicitly managed balancer, two approved outbounds and a known automatic baseline.
 
 ## P3.1 Model ownership and transitions
 
-Create a Rust recovery module beside [failover.rs](../../src/failover.rs). Implement pure transitions with a monotonic test clock before connecting to Xray.
+The [recovery module](../../src/recovery.rs) implements pure transitions beside [failover.rs](../../src/failover.rs). The [policy tests](../../src/recovery/tests.rs) inject monotonic time independently of Xray.
 
 | State | Required evidence | Next action |
 | --- | --- | --- |
@@ -22,6 +22,8 @@ Create a Rust recovery module beside [failover.rs](../../src/failover.rs). Imple
 For a proxy-only group, reject direct, management, unknown and unapproved outbounds including implicit fallback. A selection with the same tag cannot prove who issued it. Require a dedicated group. Disable control if other writers cannot be excluded.
 
 ## P3.2 Build a separate recovery guard
+
+The [controller and guard](../../tests/support/recovery/worker.rs) run in separate processes. The [supervisor](../../tests/support/recovery/supervisor.rs) retains the live Xray child and serializes access. The [journal](../../src/recovery/journal.rs) holds the pending lease. The following requirements apply to future changes.
 
 1. Define a versioned, size-limited record in a private runtime directory. Include a lease ID, boot and core instance identity, configuration generation, group, previous selection, intended target and monotonic expiry. Store no endpoints or credentials.
 2. Use atomic replacement and a single local owner. Start the guard separately under procd. The controller must receive the guard's acknowledgement before the first write. A pending record must cover a crash between the write and its response.

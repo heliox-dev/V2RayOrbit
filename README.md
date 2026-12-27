@@ -8,9 +8,11 @@
 
 The monitor runs alongside one stock Xray-core instance. It leaves DNS, firewall rules and routing unchanged. If both paths fail together, it withholds the recommendation.
 
-## Phase 2 experiment
+## Recovery experiments
 
 The [trial controller](src/failover.rs) can temporarily select a confirmed spare in the isolated lab. The [test adapter](tests/support/trial.rs) checks the original configuration, WAN generation, child process and native selection before switching. It tests a new HTTPS connection and restores automatic selection only while it can verify ownership. A cancelled trial or failed reset can leave an override in place. The installed monitor has no write adapter. See [trial results and limits](docs/verification.md#phase-2-trial).
+
+The [supervised recovery lab](docs/recovery-lab.md) adds a separate guard process, bounded leases, a manual freeze and a two-round return to the primary. It tests controller and guard crashes against disposable Xray instances. [Phase 3 results](docs/verification.md#phase-3-recovery) include an emulated OpenWrt run under procd. Loss of supervision or uncertain ownership can still leave an override in place. Persistent switching remains disabled.
 
 ## Reproduce the local lab
 
