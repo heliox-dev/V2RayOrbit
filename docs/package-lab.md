@@ -82,6 +82,26 @@ ORBIT_TEST_STAGE=latency ./lab --ignored --exact installed_service --nocapture
 
 The test alternates execution order for ten samples per binary per scenario. The first array is the baseline. The second is the candidate. The metric is `duration_ms` in the monitor report. It excludes program startup, publication and time until the next polling tick. The silent scenario points the optional Observatory client at a loopback listener that accepts no RPCs while the HTTPS probes remain healthy. Confirmation uses a real routing API and preserves the one-second minimum gap.
 
+## Upgrade from a previous lab revision
+
+Use a fresh disposable overlay for each package format and CPU. Verify the SHA-256 of both packages against their respective manifests. In the lab package directory, use the local alpha.1 fixture as `old.ipk` or `old.apk` and the downloaded alpha.2 candidate as `new.ipk` or `new.apk`. The old fixture predates the oversized status check. Run the full install and reboot stages on the candidate separately.
+
+Install the old fixture with the guest package manager, validate its configuration and wait for `ubus call v2rayorbit status` to return `no_snapshot`. In the isolated lab only, use the example configuration with `request_limit` set to 4321. Record the enabled state with UCI and notify procd before the replacement stage. Editing the configuration file alone leaves the previous reload state stale.
+
+```sh
+set -e
+uci set v2rayorbit.main.enabled=1
+uci commit v2rayorbit
+reload_config
+/etc/init.d/v2rayorbit restart
+ORBIT_TEST_STAGE=replace ./lab --ignored --exact installed_service --nocapture
+v2rayorbit --version
+v2rayorbit check /etc/v2rayorbit.json
+ORBIT_TEST_STAGE=remove ./lab --ignored --exact installed_service --nocapture
+```
+
+Confirm both version transitions in the output, followed by the upgrade while disabled. Check that the installed CLI reports the candidate version before removal. Discard the overlay even when a test fails.
+
 ## Stop and clean up
 
 Power off the guest and delete its disk overlay, certificates and packages. Nothing on the host needs to be restored.

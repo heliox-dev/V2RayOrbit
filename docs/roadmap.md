@@ -4,7 +4,7 @@ The goal is to detect a failing Xray route on resource-constrained OpenWrt devic
 
 [Phase 1–5 integration review](audit.md) covers the combined local build, measured performance and open acceptance criteria. Physical hardware and operator actions remain unverified.
 
-**Next on this branch** — Continue [P7.2](phases/07-release.md#p72-build-and-verify-a-preview) with independent provenance, target-specific dependency inventories and license notices for the [hosted preview](verification.md#phase-72-hosted-preview). See the [verification procedure](preview.md). Phase 6 runs separately. Its results and physical-device evidence remain open for release decisions. Keep [P5.3](phases/05-luci.md#p53-separate-operator-actions) blocked on hardware recovery tests.
+**Next on this branch** — Verify the [P7.2](phases/07-release.md#p72-build-and-verify-a-preview) native ARM64 job and [signed manifests](preview.md#signed-manifests) on a fresh hosted run. The [first hosted preview](verification.md#phase-72-hosted-preview) predates those jobs. Phase 6 runs separately. Its results and physical-device evidence remain open for release decisions. Keep [P5.3](phases/05-luci.md#p53-separate-operator-actions) blocked on hardware recovery tests.
 
 | Phase | Current state | Depends on | What closes the phase |
 | --- | --- | --- | --- |

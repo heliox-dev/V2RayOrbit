@@ -1,5 +1,15 @@
 # Verification record
 
+## Phase 7.2 inventory and provenance
+
+The [inventory tool](../examples/preview/inventory.rs) at `8cd90a7` resolved 136 distinct crates for all 19 hosted base targets from a clean checkout of `e26203b`. Rust and Cargo 1.101.0 produced the local inventory, target map and notices. This includes build and test dependencies. The inventory uses the base platform names from the [cross-build definitions](../release/targets.py). The six compiler overrides remain documented in [cross.py](../release/cross.py).
+
+Local checks passed for formatting, Clippy, 65 Rust tests, five packaging tests, Actionlint, version parity and the example configuration. The inventory test rejects missing and duplicate targets. The updated workflow generates a separate evidence archive and tests the scanned ARM64 ZIP on Windows ARM64. A separate job can attest the two checksum manifests without a checkout or release permissions. The [first hosted preview](#phase-72-hosted-preview) has no attestation. Require a new successful run and [verify its bundle](preview.md#signed-manifests) against the exact source commit.
+
+In six new disposable overlays on the same OpenWrt versions and CPU models, the [replacement test](package-lab.md#upgrade-from-a-previous-lab-revision) passed using the local Phase 4 alpha.1 fixtures and the downloaded alpha.2 packages. Checked the enabled upgrade, downgrade to the fixture, disabled upgrade, preservation of edited settings, process replacement, installed version, configuration and removal. The fixtures are local lab builds. No historical Windows download was used.
+
+Two setup attempts failed. The old status hook lacked the later oversized-snapshot guard, so the current clean-install assertion failed on the old fixture. The second setup changed the enabled flag directly without notifying procd and timed out waiting for the monitor to stop after downgrade. The final setup checked the fixture's normal status, committed the enabled setting via UCI and ran `reload_config` before replacement. The replacement and removal tests and both packages were unchanged. The separate clean-install and reboot results below still apply to alpha.2.
+
 ## Phase 7.2 hosted preview
 
 On 2026-12-27 the push to `build/phase7-preview` built monitor-only `0.1.0-alpha.2` at [e26203b](https://github.com/heliox-dev/V2RayOrbit/commit/e26203b95f6549d0a48dd56af164a54a8c16dc2f). [Test and build](https://github.com/heliox-dev/V2RayOrbit/actions/runs/52136205402), [LuCI status](https://github.com/heliox-dev/V2RayOrbit/actions/runs/52136205404) and the [package workflow](https://github.com/heliox-dev/V2RayOrbit/actions/runs/52136205586) passed. The package workflow completed 23 jobs on the first attempt and skipped publication. No tag, release or deployment was created.
@@ -25,7 +35,7 @@ Post-download checks used the actual hosted packages.
 - Checked the exact file list and contents of all three Windows ZIPs. Local Defender reported no threats in the downloads or extracted files. The extracted x64 and x86 programs both reported `0.1.0-alpha.2` and accepted the example.
 - Six fresh OpenWrt guests passed installation, permissions, installed configuration, disabled startup, rpcd status after reboot and removal. Tested `x86_64`, `aarch64_generic` and `arm_cortex-a15_neon-vfpv4` on 24.10.5 with Xray 25.1.30 and 25.12.1 with Xray 26.11.9.
 
-The packages are unsigned. The workflow and digests identify the tested files. Independent provenance and full target-specific dependency and license evidence remain open. The guest runs cover three architectures. Physical hardware, Windows ARM64 execution and upgrade and rollback of these exact packages remain unverified. Keep the release decision separate.
+The packages are unsigned. The workflow and digests identify the tested files. See [subsequent inventory and replacement checks](#phase-72-inventory-and-provenance) for updated evidence. The guest runs cover three architectures. Physical hardware and Windows ARM64 execution remain unverified for this run. Keep the release decision separate.
 
 ## Phase 7.2 preview
 

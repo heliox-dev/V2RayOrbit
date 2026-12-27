@@ -2,7 +2,7 @@
 
 [Roadmap](../roadmap.md) · [Previous phase](06-validation.md) · [Next phase](08-extensions.md)
 
-**State** — P7.2 in progress. The [hosted preview](../verification.md#phase-72-hosted-preview) of monitor-only `0.1.0-alpha.2` passed all 19 builds, both scanners and downloaded asset checks. Six disposable OpenWrt guests passed installation, reboot and removal. Extend the [local preview](../verification.md#phase-72-preview) dependency and license inventory to the hosted targets and establish independent provenance. Record hardware, upgrade and rollback limits before any release decision. Publication remains separate.
+**State** — P7.2 in progress. The [first hosted preview](../verification.md#phase-72-hosted-preview) of monitor-only `0.1.0-alpha.2` passed all 19 builds, both scanners and downloaded asset checks. Six disposable OpenWrt guests passed installation, reboot and removal. The inventory covers all 19 base targets. Verify Windows ARM64 execution and both [signed manifests](../preview.md#signed-manifests) from the revised workflow before closing P7.2. Publication remains separate.
 
 **Goal** — Make it possible to identify exactly what was built, which targets passed, which functions are enabled and how to revert a bad installation.
 
