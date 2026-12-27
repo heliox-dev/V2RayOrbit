@@ -102,6 +102,7 @@ esac
                 raise ValueError("Check compiler-builtins ARMv4 support")
             source.write_bytes(original.replace(b'"bx lr"', b'"mov pc, lr"'))
         if key in {"armv4", "armeb"}:
+            flags += " --cfg=libc_unstable_musl_v1_2"
             os.environ["CARGO_PROFILE_RELEASE_LTO"] = "off"
             os.environ["CARGO_PROFILE_RELEASE_OPT_LEVEL"] = "2"
         if key == "armeb":
@@ -133,10 +134,17 @@ esac
         result = sp.run([*emulator, *args], timeout=45)
         if result.returncode and emulator:
             trace = work / "instructions"
-            sp.run([*emulator, "-d", "in_asm,strace", "-D", trace, *args], timeout=45)
+            sp.run([*emulator, "-d", "in_asm,exec,strace,nochain", "-D", trace, *args], timeout=45)
             if trace.is_file():
-                lines = trace.read_text(errors="replace").splitlines()
-                calls = [line for line in lines if line.startswith("IN:")]
+                lines = []
+                with trace.open(errors="replace") as log:
+                    for line in log:
+                        lines.append(line.strip())
+                        if "--- SIG" in line:
+                            break
+                calls = [line.rsplit("]", 1)[-1].strip() for line in lines if line.startswith("Trace")]
+                maps = [line for line in lines if "mmap" in line or "mprotect" in line]
+                print("Emulated calls: mappings", " / ".join(maps[-6:])[-590:], flush=True)
                 print("Emulated calls:", " / ".join(calls[-14:])[-590:], flush=True)
                 print("Last instructions:", " ".join(lines[-15:])[-590:], flush=True)
         result.check_returncode()
