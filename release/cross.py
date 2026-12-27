@@ -85,7 +85,7 @@ esac
             archive = sp.check_output([cc, f"-print-file-name=lib{source}.a"], text=True)
             (work / f"lib{lib}.a").symlink_to(Path(archive.strip()).resolve(strict=True))
         # MIPS abicalls need PIC even in a static, non-PIE executable.
-        relocation = "pic" if key.startswith("mips") else "static"
+        relocation = "pic" if key.startswith("mips") or key == "armeb" else "static"
         flags = (f"-Lnative={work} -Ctarget-feature=+crt-static "
                  f"-Clink-self-contained=no -Crelocation-model={relocation} "
                  "-Clink-arg=-static -Clink-arg=-no-pie -Clink-arg=-Wl,-Bstatic "
@@ -101,6 +101,13 @@ esac
             if b'"bx lr"' not in original:
                 raise ValueError("Check compiler-builtins ARMv4 support")
             source.write_bytes(original.replace(b'"bx lr"', b'"mov pc, lr"'))
+        if key in {"armv4", "armeb"}:
+            os.environ["CARGO_PROFILE_RELEASE_LTO"] = "off"
+            os.environ["CARGO_PROFILE_RELEASE_OPT_LEVEL"] = "2"
+        if key == "armeb":
+            flags += " -Ctarget-cpu=xscale"
+        # Retain function names for emulator diagnostics until the check passes.
+        os.environ["CARGO_PROFILE_RELEASE_STRIP"] = "none"
         os.environ["RUSTFLAGS"] = flags
         try:
             sp.run(["cargo", "build", "--release", "--locked", "--bin", "v2rayorbit",
@@ -123,13 +130,18 @@ esac
         if key.startswith("mips64"):
             emulator.extend(["-cpu", "MIPS64R2-generic"])
         args = [exe, "check", "examples/monitor.json"]
-        if emulator:
-            trace = work / "instructions"
-            emulator.extend(["-d", "in_asm", "-D", trace])
         result = sp.run([*emulator, *args], timeout=45)
-        if result.returncode and emulator and trace.is_file():
-            sp.run(["tail", "-n", "12", trace], check=True)
+        if result.returncode and emulator:
+            trace = work / "instructions"
+            sp.run([*emulator, "-d", "in_asm,strace", "-D", trace, *args], timeout=45)
+            if trace.is_file():
+                lines = trace.read_text(errors="replace").splitlines()
+                calls = [line for line in lines if line.startswith("IN:")]
+                print("Emulated calls:", " / ".join(calls[-14:])[-590:], flush=True)
+                print("Last instructions:", " ".join(lines[-15:])[-590:], flush=True)
         result.check_returncode()
+        sp.run([cc.removesuffix("gcc") + "strip", exe], check=True)
+        sp.run([*emulator, *args], timeout=45, check=True)
         Path("bin").mkdir(exist_ok=True)
         shutil.copyfile(exe, Path("bin") / key)
 
