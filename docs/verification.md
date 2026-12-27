@@ -1,5 +1,31 @@
 # Verification record
 
+## Phase 7.2 preview
+
+Local run on 2026-12-27. The [four-target preview](preview.md) contains the monitor at clean commit `3fd0fca58002b0d09b6612f26b796e2f07eb123d`. The [verification tooling](../examples/preview/main.rs) was added in `0d1c192` and the [guest readiness check](../tests/support/service.rs) in `48029a2`. Neither changed the monitor source. No push, hosted workflow, tag, public release or physical deployment occurred.
+
+| Target | Build and observation |
+| --- | --- |
+| Windows x64 | Rust and Cargo 1.101.0, GNU GCC 16.2.0. PE machine 0x8664. Ran the version and example checks from the extracted ZIP. |
+| x86_64 | x86-64 QEMU guests. Passed IPK and APK checks on the first reboot runs. |
+| aarch64_generic | ARMv8 QEMU guests. Passed IPK and APK checks after repeating the APK reboot test. |
+| arm_cortex-a15_neon-vfpv4 | ARMv7 hard-float QEMU guests. Passed IPK and APK checks after repeating both reboot tests. |
+
+Built Linux musl binaries with Zig 0.14.1 as the C cross-compiler and rust-lld. The OpenWrt 25.12.1 SDK supplied apk-tools 3.0.5. Compared the extracted IPK and APK `etc` and `usr` trees byte for byte for each CPU. Verified final archive hashes in each guest and the installed monitor digest against the local build. The six checks used 24.10.5 with Xray 25.1.30 and 25.12.1 with Xray 26.11.9. Each passed installation, mode checks, configuration validation, disabled startup, status discovery, reboot and removal.
+
+The initial driver tried to use `stat`, which was absent on the guest images. Repeated the permission checks with BusyBox `ls`. Three ARM reboot runs initially failed with `ubus ... Command failed: Not found` after the serial console became available. The updated guest test waits up to 60 seconds for rpcd to register the exact object, then checks that the monitor remains stopped and the status response is correct. All three passed in fresh guests with unchanged packages.
+
+The clean monitor checkout passed 61 Rust tests. The tooling branch passed 64, plus formatting, Clippy with warnings denied, five packaging tests, three apk-tools fixtures and Actionlint 1.7.12. An isolated Linux packaging run with placeholder binary headers exercised all 86 package names and three ZIPs across nine feed indexes. The full verifier passed on these fixtures. No other CPU executions are claimed.
+
+The local bundle includes 133 resolved crates with target lists, license notices, the source archive, a target table, notes and 15 SHA-256 entries. Unpacked it in a new directory and verified every digest independently. Removing the ARMv7 APK and then altering a copy each caused rejection. The full check also rejected the smaller preview. Local Defender scans reported no threats for the preview and extracted files.
+
+| Local file | SHA-256 |
+| --- | --- |
+| `V2RayOrbit-0.1.0-alpha.2-preview-3fd0fca.zip` | `c5d4156c5af3d627330b6522ec8727373d7065d1451aef7a8d81c2e0cbed9ef8` |
+| `SHA256SUMS.txt` inside the bundle | `d64a4531421fbba11332adbd004b9d446950c834011b14ffc72fdb74223a66b2` |
+
+P7.2 remains open for real builds across the hosted matrix, hosted Defender and ClamAV scans, independent provenance and verification of the downloaded workflow artifact. The preview is unsigned. Repeat upgrade and rollback on each claimed device class before closing Phase 7. Use disposable guest snapshots for rollback in the meantime.
+
 ## Phase 7 candidate
 
 Local run on 2026-12-27 for [the monitor-only candidate](releases.md#phase-7-candidate) at `10e042dc382ce2ccb94097f6c6e3350ed0d4671c`. The Phase 5 base was `88277be`. Commit `1b11c4b` integrated the reviewed files, and `6cb3b6e` merged main at `5f66c46`. Both integration trees matched the reviewed tree `1f38da12980dc3c5a02271184cfcc2c223724458`. The only Cargo.lock change was the application version.

@@ -21,6 +21,7 @@ Start with the [roadmap](docs/roadmap.md). Each linked plan has task IDs, depend
 | Test environment | [integration test](tests/xray_lab.rs), [fixtures](tests/support/mod.rs) | Use the child Xray process created by the test. |
 | OpenWrt | [staging](examples/stage.rs), [recipe](openwrt/v2rayorbit/Makefile), [hooks](openwrt/v2rayorbit/files) | Stage into a new directory and check disabled defaults. |
 | Installed package | [release packager](release/package.py), [target list](release/targets.py), [guest test](tests/support/service.rs) | Run the [package lab](docs/package-lab.md) after changing hooks, packaging or the recipe. |
+| Preview | [pinned feeds](release/feeds.json), [verifier](examples/preview/main.rs), [instructions](docs/preview.md) | Run `cargo test --locked --example preview`. Check the expected matrix independently of the files supplied. |
 
 ## Invariants
 

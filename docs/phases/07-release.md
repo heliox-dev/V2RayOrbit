@@ -2,7 +2,7 @@
 
 [Roadmap](../roadmap.md) · [Previous phase](06-validation.md) · [Next phase](08-extensions.md)
 
-**State** — P7.1 reconciled locally for the monitor-only `0.1.0-alpha.2` candidate. See the [inventory](../releases.md#release-automation-inventory) and [verification record](../verification.md#phase-7-candidate). P7.2 has one local IPK smoke test. Next, pin the feed snapshot and build a complete preview from a clean checkout. Publication remains pending a separate decision.
+**State** — P7.2 in progress. The [local preview](../verification.md#phase-72-preview) covers the monitor-only `0.1.0-alpha.2` candidate on Windows x64 and three Linux targets. The [pinned plan](../preview.md) also passed a full packaging fixture. Build real executables across the complete hosted matrix, run both scan stages and verify the downloaded assets before considering a release decision. Publication remains separate.
 
 **Goal** — Make it possible to identify exactly what was built, which targets passed, which functions are enabled and how to revert a bad installation.
 
