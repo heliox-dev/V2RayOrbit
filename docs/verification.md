@@ -5,15 +5,18 @@ The local test host was Windows x86-64 with Rust 1.101.0, GNU tools and OpenSSL 
 | Area | Result |
 | --- | --- |
 | Rust formatting and Clippy with warnings denied | Passed |
-| Rust unit suite | 27 passed, including enumeration of 729 single-round combinations |
+| Monitor unit suite | 27 passed, including enumeration of 729 single-round combinations |
+| Trial policy | 5 passed, including manual takeover and ambiguous acknowledgements |
 | SDK staging tests | 3 passed, including rejection of incompatible headers and existing destinations |
-| Xray Windows x86-64 26.11.9 | 20 loopback scenarios passed |
-| Xray Windows x86-64 26.12.22 | 20 loopback scenarios passed |
+| Xray Windows x86-64 26.11.9 | 20 monitor scenarios and 3 reversible trials passed |
+| Xray Windows x86-64 26.12.22 | 20 monitor scenarios and 3 reversible trials passed |
 | Static release builds | aarch64-unknown-linux-musl, armv7-unknown-linux-musleabihf, x86_64-unknown-linux-musl |
 | SDK staging | Three locally built binaries accepted in independent package directories |
 | OpenWrt scripts | Bash POSIX syntax checks and RPC method listing passed |
 
 ## Reproduction and limits
+
+The local Phase 2 checks used a fresh Cargo target directory and ran the external lab explicitly before the ordinary suite. The latter reports one ignored integration test by design. See the [reproduction commands](../AGENTS.md#verification). The Linux build and staging rows describe earlier builds. The linked GitHub runs predate the Phase 2 changes.
 
 The [initial Linux workflow](https://github.com/heliox-dev/V2RayOrbit/commit/b0096e0bd1c16ae73fb1bc1051fa95aed28979e1) passed all six jobs with 19 scenarios. The Rust suite preserves these and adds a regression test that sets a manual selection with Xray's own CLI and checks that the monitor returns `override_present`.
 
@@ -40,11 +43,6 @@ The [Rust migration workflow](https://github.com/heliox-dev/V2RayOrbit/commit/cf
 
 The lab owns a private balancer with deterministic fallback. Each trial consumes a new decision. The controller checks WAN generation, configuration and expiry and reads the override before resetting it. The API does not provide an atomic compare-and-set. Concurrent writers, process crashes and recovery after an unreachable API remain open problems. Never attach the test writer to a shared instance. The installed monitor has no trial command.
 
-## Field acceptance checklist
+## Evidence still needed
 
-1. Verify correct CPU ABI, install, reboot, upgrade, disable and remove on a lab OpenWrt build.
-2. Start with two known paths. Break only one and verify that the other path still returns the exact expected response. Swap paths and repeat.
-3. Interrupt WAN during a confirmation round. Confirm there is no proposal using data from the old generation. Exercise the configured WAN with modem reconnects.
-4. Compare with Xray leastPing, leastLoad and PassWall2 using the same two servers and matched request budgets. Record at least 30 randomized failures per configuration, false proposals, missed failures and p50/p95 detection times. Recovery requires separate actuation and cannot be inferred from proposals.
-5. Record a 24-hour trace of aggregate CPU, peak RSS, free RAM, storage, WAN bytes and comparable throughput. Repeat across at least two lines per operator before making field claims.
-6. Share only anonymized summaries. Keep unsupported devices clearly marked.
+Use the [OpenWrt lifecycle and hardware plan](phases/04-openwrt.md) and [network validation protocol](phases/06-validation.md) for future runs. Report the exact commit, platform and test environment with each result. Keep untested combinations visible.

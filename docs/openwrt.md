@@ -1,6 +1,6 @@
 # OpenWrt integration
 
-Use only a lab device matching your binary and SDK. The supplied archives contain static Linux executables and a recipe. They have not been tested on physical OpenWrt hardware. They are not IPK or APK installers.
+Use a lab device and an SDK matching its OpenWrt branch and CPU ABI. The Rust staging tool prepares a package directory for the SDK. It does not install software on the router. Physical device validation remains open.
 
 ## Wiring
 
@@ -40,7 +40,7 @@ make defconfig
 make package/v2rayorbit/compile V=s
 ```
 
-For the prebuilt archive use the binary under bin/TARGET instead of target/TARGET/release. The staging script rejects non-ELF, unknown machine types and dynamic interpreters. Match the CPU, endianness and ABI separately. ARMv7 requires hard-float support. No MIPS build is provided.
+The [staging tool](../examples/stage.rs) accepts little-endian ARM, AArch64 and x86-64 ELF files without a dynamic interpreter. It refuses to overwrite an existing destination. Check the CPU baseline and ABI separately. The ARMv7 target in this branch's CI requires hard-float support.
 
 ## Service
 

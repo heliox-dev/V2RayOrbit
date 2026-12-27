@@ -27,7 +27,6 @@ jobs:
             digest: 70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e
     steps:
       - uses: actions/checkout@v4
-      - run: cargo build --locked
       - name: Run isolated HTTPS and Xray lab
         env:
           VERSION: ${{ matrix.version }}

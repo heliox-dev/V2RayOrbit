@@ -2,13 +2,11 @@
 
 [![CI](https://github.com/heliox-dev/V2RayOrbit/actions/workflows/ci.yml/badge.svg)](https://github.com/heliox-dev/V2RayOrbit/actions/workflows/ci.yml)
 
-**Compare two Xray routes on OpenWrt before switching.** V2RayOrbit is a read-only monitor written in Rust. This is the first alpha release.
+**V2RayOrbit** is a Rust monitor for OpenWrt. It checks whether a spare Xray route can reach the same HTTPS destinations as a failing active route. The installed alpha only reports recommendations.
 
-[راهنمای فارسی](docs/fa.md) · [Test record](docs/verification.md) · [OpenWrt](docs/openwrt.md) · [Security](SECURITY.md)
+[OpenWrt setup](docs/openwrt.md) · [Reading a report](#reading-a-report) · [Test record](docs/verification.md) · [Roadmap](docs/roadmap.md) · [Agent guide](AGENTS.md) · [Security](SECURITY.md)
 
-When a request fails on the current path, can a spare reach the **same destinations** under the same deadline? V2RayOrbit checks twice and records a short-lived recommendation. If both routes fail together, it withholds the recommendation. It never writes to the Xray API or edits DNS, firewall or routes.
-
-V2RayOrbit is an independent project. It uses Xray-core as its only supported proxy engine.
+The monitor runs alongside one stock Xray-core instance. It leaves DNS, firewall rules and routing unchanged. If both paths fail together, it withholds the recommendation.
 
 ## Phase 2 experiment
 
@@ -19,14 +17,13 @@ The [trial controller](src/failover.rs) can temporarily select a confirmed spare
 The monitor, SDK staging tool and test harness are written in Rust. Use stable Rust, a C compiler for the TLS dependency, OpenSSL 3 for temporary certificates and an official Xray binary. The lab runs its own Xray process and two HTTPS responders on ephemeral loopback ports. It needs no credentials, real subscription, root access or public test endpoint.
 
 ```sh
-cargo build --locked
 cargo test --locked --all-targets
 cargo clippy --locked --all-targets -- -D warnings
 cargo fmt --check
 XRAY_BIN=/path/to/xray cargo test --locked --test xray_lab -- --ignored --nocapture
 ```
 
-On Windows use the paths to the .exe files and set the OPENSSL environment variable if necessary. After dependencies have been fetched, Cargo accepts --offline. The local lab itself uses only loopback.
+The first test command skips the external Xray lab. The last command runs it explicitly. Repeat with each pinned version in [CI](.github/workflows/ci.yml). On Windows, set `$env:XRAY_BIN` to the absolute path of `xray.exe` in PowerShell, then run `cargo test --locked --test xray_lab -- --ignored --nocapture`. Set `OPENSSL` if needed. With dependencies cached, Cargo accepts `--offline`.
 
 ## Configuration
 
@@ -43,7 +40,21 @@ v2rayorbit once config.local.json
 v2rayorbit watch config.local.json /tmp/v2rayorbit/status.json
 ```
 
-check validates configuration and client construction only. once emits one JSON snapshot, watch emits one per cycle. A final path selects an atomic snapshot file in a pre-existing, private directory. Use a dedicated output file. Process exit success means a report was produced, not that the path is healthy.
+`check` validates configuration and client construction. `once` emits one JSON snapshot. `watch` emits one per cycle. A final path selects an atomic snapshot file in a pre-existing private directory. Use a dedicated output file. A successful `once` exit means a report was produced. Read its `reason` to assess the path.
+
+## Reading a report
+
+| Reason | Interpretation and next step |
+| --- | --- |
+| `healthy` | The routine active probe succeeded. This alone cannot establish route identity. |
+| `confirmed` | Both rounds qualified. Review the proposed spare and the report age. |
+| `inconclusive` | The comparison lacked consistent evidence. Wait for another cycle. |
+| `shared_failure` | Both paths failed on every host in the last round. Check the common network, destinations and clock before blaming either server. |
+| `route_unknown`, `route_mismatch` | Check API availability, inbound tags and routing rules. |
+| `wan_down`, `network_changed` | Check the selected interface and generation file. Wait for a fresh observation. |
+| `stale` | The cycle timed out or configuration changed. Restart after editing configuration. |
+| `manual_lock`, `override_present` | A local lock or Xray selection takes precedence. Leave the selection intact. |
+| `budget_exhausted` | Too few HTTP attempts remain for the next check or pair. Review the profile and request limit. |
 
 ## Decision contract
 
@@ -52,10 +63,10 @@ check validates configuration and client construction only. once emits one JSON 
 - In confirmation, both requests in one pair run concurrently. A vote requires a failed active request and a verified spare response on **that exact host**. Two votes out of three in **each of two fresh rounds**, separated by one second, are required. The initial trigger never votes. The engine rechecks routes before reporting. No status from Observatory can cast a vote.
 - WAN and configuration changes invalidate the run. A missing configured WAN file suppresses checks. The optional file format is 'up GENERATION' or 'down'. Each new connection needs a new generation. Without a file, connectivity is assumed for scheduling.
 - A report contains timing to response headers, status codes by category, counts, zero-based destination indices and optional hints. Each rounds[].pairs entry is ordered active then spare. A null pair was not tried. elapsed_ms includes the proxy and TLS handshake. It does not measure packet loss or raw server ping.
-- Only a confirmed report has a proposal, valid for 10 seconds after timestamp_unix. All other reasons suppress changes. Health errors are separate from wan_down, budget_exhausted, stale, network_changed, route_unknown, route_mismatch, override_present and manual_lock. Treat stale snapshots as unavailable. Files are loaded once. Restart after a configuration change.
+- Only a confirmed report has a proposal. It expires 10 seconds after `timestamp_unix`. Treat old snapshots as unavailable. The monitor loads configuration at startup.
 
 ## Scope
 
 This alpha has two configured paths, HTTPS over TCP and a read-only JSON status interface. It does not manage subscriptions, choose DNS providers, monitor UDP quality, switch WANs or migrate sessions. No carrier support claims are made. The OpenWrt integration is experimental. See [verification](docs/verification.md).
 
-Original project code is licensed under [Apache-2.0](LICENSE). Xray is an external dependency, licensed separately by its maintainers. This is an independent project.
+Original project code is licensed under [Apache-2.0](LICENSE). Xray is an external dependency licensed separately by its maintainers. This is an independent project.

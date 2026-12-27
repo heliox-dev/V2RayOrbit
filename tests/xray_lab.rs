@@ -59,14 +59,15 @@ fn loopback() {
             .current_dir(root)
             .stdout(Stdio::null()),
     );
-    for _ in 0..100 {
+    let ready = (0..100).any(|_| {
         assert!(proc.0.try_wait().unwrap().is_none(), "Xray exited");
         if TcpStream::connect((HOST, api)).is_ok() {
-            break;
+            return true;
         }
         thread::sleep(Duration::from_millis(50));
-    }
-    TcpStream::connect((HOST, api)).expect("Xray startup");
+        false
+    });
+    assert!(ready, "Xray startup timed out");
     let configure = |changes: Value| {
         let mut data = cfg.clone();
         data.as_object_mut()
