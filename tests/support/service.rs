@@ -199,9 +199,7 @@ fn install() {
     sh(INIT, &["start"]);
     gone();
     assert!(!Path::new(STATUS).exists());
-    eventually("rpcd discovery without a reboot", 20, || {
-        attempt("ubus", &["list", "v2rayorbit"]).0.then_some(())
-    });
+    wait_for_rpcd(20);
     assert_eq!(ubus_status(), json!({"reason":"no_snapshot"}));
     fs::create_dir_all(RUNTIME).unwrap();
     fs::write(STATUS, vec![b'x'; 9000]).unwrap();
@@ -210,10 +208,23 @@ fn install() {
     fs::remove_dir(RUNTIME).unwrap();
 }
 
+fn wait_for_rpcd(seconds: u64) {
+    eventually("rpcd discovery", seconds, || {
+        let (ok, name) = attempt("ubus", &["list", "v2rayorbit"]);
+        (ok && name.trim() == "v2rayorbit").then_some(())
+    });
+}
+
 fn boot() {
     // rc.d ran the enabled init script. The UCI switch still keeps it off.
     assert!(sh("ls", &["/etc/rc.d"]).contains("v2rayorbit"));
     gone();
+    // Slow guests can expose the serial console before rpcd has loaded its plugins.
+    wait_for_rpcd(60);
+    assert!(
+        monitors().is_empty(),
+        "disabled monitor started during boot"
+    );
     assert_eq!(ubus_status(), json!({"reason":"no_snapshot"}));
 }
 
