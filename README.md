@@ -8,7 +8,7 @@
 
 The monitor runs alongside one stock Xray-core instance. It leaves DNS, firewall rules and routing unchanged. If both paths fail together, it withholds the recommendation.
 
-The [OpenWrt router plan](docs/passwall.md) starts with a separate offline node checker. It is a development example and is excluded from the installed monitor.
+The [OpenWrt router plan](docs/passwall.md) includes a separate [encrypted node catalog CLI](docs/passwall.md#pw12-private-node-store). It is a development example and is excluded from the installed monitor.
 
 ## Downloads
 

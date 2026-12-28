@@ -1,6 +1,6 @@
 # V2RayOrbit engineering roadmap
 
-**Router development branch** — Start with [PW1, node catalog and Xray validation](passwall.md). This separate track targets Passwall-style OpenWrt management. The numbered monitor phases and release checklist below retain their original scope.
+**Router development branch** — [PW1 node management](passwall.md) is complete for the offline CLI. Next is PW2, an isolated Xray process and explicit loopback SOCKS endpoint. The numbered monitor phases and release checklist below retain their original scope.
 
 The goal is to detect a failing Xray route on resource-constrained OpenWrt devices, verify a spare and eventually recover safely. The current monitor reports a decision. Only the isolated integration tests can perform a temporary switch.
 

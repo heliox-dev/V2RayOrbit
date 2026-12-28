@@ -37,9 +37,52 @@ In PowerShell use the following with an absolute path in `XRAY_BIN`.
 Get-Content -Raw examples/nodes.json | cargo run --locked --example nodes -- test $env:XRAY_BIN
 ```
 
-## Next steps
+## PW1.2 Private node store
 
-- **PW1.2** Add create, update, delete and select operations with a private versioned store. Validate before atomic replacement. Reject deletion of the selected node without a replacement. Test concurrent saves, interrupted writes, permissions, imports from earlier versions and rollback.
-- **PW1.3** Validate the selected profile on the Xray versions shipped by the intended OpenWrt feeds. Test rejected profiles and credential redaction. Measure memory and storage cost on a guest. Add VMess or additional transports only with separate fixtures and compatibility checks.
+The [store](../examples/nodes/store.rs) is a separate CLI example. Build with `cargo build --locked --release --example nodes`. Use a private local directory outside the checkout, under a trusted parent. On OpenWrt use mode 0700 and the account that owns the directory. On Windows restrict the directory ACL to your account before use. Windows inherits those ACLs and the tool does not verify them.
 
-To roll back PW1.1 stop using the development example. It writes no catalog, installs no service and changes no router settings.
+Pipe a strong, unique passphrase on the first line of stdin (16–256 bytes followed by a newline). For init, add and edit, append JSON to that stream. Use a password manager or a private file kept separately from the vault. Never use a command argument or an interactive terminal for the passphrase. Losing it makes the catalog unrecoverable. Use opaque IDs because list and command arguments expose them.
+
+The following POSIX example assumes `nodes` is on PATH, `KEY` points to a protected single-line passphrase file ending in a newline and `XRAY_BIN` is the absolute path to a trusted core. Use a new directory for the example.
+
+```sh
+set -eu
+umask 077
+db="$HOME/orbit-private"
+mkdir -m 700 "$db"
+cat "$KEY" examples/nodes.json | nodes store "$db" init
+nodes store "$db" list < "$KEY"
+nodes store "$db" select backup < "$KEY"
+nodes store "$db" test "$XRAY_BIN" < "$KEY"
+nodes store "$db" delete backup primary < "$KEY"
+nodes store "$db" rollback < "$KEY"
+```
+
+| Command after `nodes store DIR` | Behavior |
+| --- | --- |
+| `init` | Import the existing version 1 catalog once. Refuse an existing vault. |
+| `add` | Append one JSON node object with a unique ID. |
+| `edit ID` | Replace one entire node object. A renamed selection follows the new ID. |
+| `select ID` | Save the selection without changing traffic. |
+| `delete ID [REPLACEMENT]` | Require a different existing replacement when removing the selected node. The catalog cannot be empty. |
+| `list` | Print IDs, protocol names and a star beside the selection. |
+| `test ABSOLUTE_XRAY_PATH` | Check only the selected node using Xray test mode. |
+| `rollback` | Restore the single previous generation and consume the undo record. |
+| `purge` | Discard the undo record. This cannot erase previous backups or flash blocks. |
+
+For add or edit, use a single object like the following. Replace the sample with a private stream for actual use.
+
+```sh
+{ cat "$KEY"; printf '%s\n' '{"id":"third","host":"c.example.test","port":443,"auth":{"trojan":"synthetic-only"}}'; } | nodes store "$db" add
+cat "$KEY" node.local.json | nodes store "$db" edit third
+```
+
+The V2N1 file contains a random 16-byte salt, a random 12-byte nonce and AES-256-GCM ciphertext with the entire header authenticated. The key is derived using PBKDF2-HMAC-SHA256 with 600,000 iterations. Each save uses fresh randomness. Both the current and previous catalogs are encrypted together. A deleted credential can still be recovered by rollback until purge or the next edit. Protect plaintext imports separately. The vault does not prevent replacement by an older valid copy.
+
+Writers lock `nodes.lock` before reading, validate the resulting catalog, sync an encrypted temporary file and rename it in the same directory. Unix also syncs the directory. A busy lock fails without overwriting data. A directory sync error means the rename already happened. Inspect the selection before retrying. Do not remove the lock file during use.
+
+## PW1.3 Compatibility and handoff
+
+[Verification](verification.md#pw12-and-pw13-node-management) covers the selected VLESS and Trojan profiles on two x86-64 OpenWrt guests. Xray 25.1.30 uses nested outbound settings. The newer tested versions use flat settings. Validation checks syntax only. No listener or router service is installed. To retire the example, stop invoking it and keep or securely dispose of its private directory according to your backup policy.
+
+PW1 is complete for this CLI scope. PW2 starts with an isolated Xray process and a loopback request through the selected node. No persistent routing changes are authorized by selection.

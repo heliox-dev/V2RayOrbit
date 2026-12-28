@@ -1,5 +1,13 @@
 # Verification record
 
+## PW1.2 and PW1.3 node management
+
+Commit `3fbe9d0` on base `e80a88d` passed 71 Windows x64 Rust tests, formatting, Clippy, Actionlint and the existing monitor configuration check. Two external lab tests were skipped locally. The [store tests](../examples/nodes/store_tests.rs) cover selected-node replacement, rollback, duplicate IDs, wrong passwords, altered and truncated files, stale partial writes and competing lock acquisition. A separate CLI run imported the original version 1 fixture, added, edited, selected and deleted nodes, exercised rollback and purge and checked that credentials and addresses did not appear in output. The selected Trojan and VLESS profiles passed Xray 26.12.22 and 26.11.9 respectively.
+
+The x86-64 musl release example was 590,224 bytes. In two disposable QEMU guests both selected profiles passed Xray test mode. Both guests rejected a vault changed to 0644, accepted 0600 after restoration and recovered the original selection by rollback. The two-node vault with one undo record was 557 bytes. Sampled process high-water memory during list was 512 KiB on OpenWrt 24.10.5 with Xray 25.1.30 and 580 KiB on 25.12.1 with Xray 26.11.9. These measurements exclude the separate Xray process. The initial sampling script used an unsupported fractional sleep. Both guest runs were repeated without it.
+
+No physical router, live server or traffic routing was tested. PW2 owns process management and the first end-to-end forwarding test. See [the CLI guide](passwall.md#pw12-private-node-store) for input handling, rollback and storage limitations.
+
 ## PW1.1 Offline node validation
 
 On Windows x64, commit `d3003f3` on base `3e225f4` passed formatting, Clippy with warnings denied, 68 Rust tests, Actionlint and the existing monitor example check. Two external lab tests were skipped. The [new example](passwall.md#pw11-offline-catalog) reported entry 2 when the backup was selected and rejected duplicate IDs without echoing the catalog.
