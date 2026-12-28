@@ -13,6 +13,7 @@ __pycache__/
 config.local.json
 status.json
 xray.local.json
+nodes.local.json
 .DS_Store
 .idea/
 .vscode/

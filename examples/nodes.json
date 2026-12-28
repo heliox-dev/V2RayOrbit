@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "selected": "primary",
+  "nodes": [
+    {
+      "id": "primary",
+      "host": "a.example.test",
+      "port": 443,
+      "auth": {"vless": "12345678-1234-4234-8234-123456789abc"}
+    },
+    {
+      "id": "backup",
+      "host": "b.example.test",
+      "port": 443,
+      "auth": {"trojan": "synthetic-test-only"}
+    }
+  ]
+}
