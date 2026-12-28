@@ -1,5 +1,11 @@
 # Verification record
 
+## PW1.1 Offline node validation
+
+On Windows x64, commit `d3003f3` on base `3e225f4` passed formatting, Clippy with warnings denied, 68 Rust tests, Actionlint and the existing monitor example check. Two external lab tests were skipped. The [new example](passwall.md#pw11-offline-catalog) reported entry 2 when the backup was selected and rejected duplicate IDs without echoing the catalog.
+
+The initial nested VLESS and Trojan settings passed Xray 26.11.9 but failed on 26.12.22, which removed the nested formats. Both cores accepted both flat TCP/TLS configurations via `run -test`. The inputs used synthetic credentials and reserved names. No network session, user traffic, router installation or firewall changes were tested. Next is PW1.2 private storage and editing.
+
 ## Phase 7.2 inventory and provenance
 
 The [inventory tool](../examples/preview/inventory.rs) at `8cd90a7` resolved 136 distinct crates for all 19 hosted base targets from a clean checkout of `e26203b`. Rust and Cargo 1.101.0 produced the local inventory, target map and notices. This includes build and test dependencies. The inventory uses the base platform names from the [cross-build definitions](../release/targets.py). The six compiler overrides remain documented in [cross.py](../release/cross.py).

@@ -8,6 +8,8 @@
 
 The monitor runs alongside one stock Xray-core instance. It leaves DNS, firewall rules and routing unchanged. If both paths fail together, it withholds the recommendation.
 
+The [OpenWrt router plan](docs/passwall.md) starts with a separate offline node checker. It is a development example and is excluded from the installed monitor.
+
 ## Downloads
 
 Select the version under [GitHub Releases](https://github.com/heliox-dev/V2RayOrbit/releases). Windows ZIPs contain the command-line monitor for x64, x86 or ARM64. Extract the ZIP and run `./v2rayorbit.exe check examples/monitor.json` in PowerShell. Xray is installed separately.
