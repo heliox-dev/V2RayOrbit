@@ -1,6 +1,8 @@
 //! Offline node catalog prototype. Never print the input or the child diagnostics.
 #![forbid(unsafe_code)]
-use serde::Deserialize;
+#[path = "nodes/store.rs"]
+mod store;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -13,7 +15,7 @@ use std::{
 const LIMIT: u64 = 64 * 1024;
 type Result<T> = std::result::Result<T, &'static str>;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Catalog {
     version: u8,
@@ -21,7 +23,7 @@ struct Catalog {
     nodes: Vec<Node>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Node {
     id: String,
@@ -30,7 +32,7 @@ struct Node {
     auth: Auth,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Auth {
     Vless(String),
@@ -109,6 +111,11 @@ fn parse(input: impl Read) -> Result<Catalog> {
         return Err("catalog exceeds 64 KiB");
     }
     let catalog: Catalog = serde_json::from_slice(&bytes).map_err(|_| "invalid catalog format")?;
+    validate(&catalog)?;
+    Ok(catalog)
+}
+
+fn validate(catalog: &Catalog) -> Result<()> {
     if catalog.version != 1 || !(1..=64).contains(&catalog.nodes.len()) {
         return Err("invalid version or node count");
     }
@@ -124,12 +131,31 @@ fn parse(input: impl Read) -> Result<Catalog> {
     if !ids.contains(&catalog.selected) {
         return Err("selected node missing");
     }
-    Ok(catalog)
+    Ok(())
 }
 
 fn test(core: &Path, node: &Node) -> Result<()> {
     if !core.is_absolute() {
         return Err("absolute Xray path required");
+    }
+    // Older OpenWrt feeds predate the flat outbound format.
+    let version = Command::new(core)
+        .arg("version")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| "Xray unavailable")?;
+    if !version.status.success() || !version.stdout.starts_with(b"Xray ") {
+        return Err("unrecognized Xray version");
+    }
+    let mut config = node.config();
+    if version.stdout.starts_with(b"Xray 25.1.30 ") {
+        let settings = &mut config["outbounds"][0]["settings"];
+        *settings = match &node.auth {
+            Auth::Vless(id) => {
+                json!({"vnext":[{"address":node.host,"port":node.port,"users":[{"id":id,"encryption":"none"}]}]})
+            }
+            Auth::Trojan(_) => json!({"servers":[settings.take()]}),
+        };
     }
     let mut child = Command::new(core)
         .args(["run", "-test", "-format", "json", "-config", "stdin:"])
@@ -141,7 +167,7 @@ fn test(core: &Path, node: &Node) -> Result<()> {
     let sent = child
         .stdin
         .take()
-        .is_some_and(|mut pipe| pipe.write_all(node.config().to_string().as_bytes()).is_ok());
+        .is_some_and(|mut pipe| pipe.write_all(config.to_string().as_bytes()).is_ok());
     let accepted = child.wait().is_ok_and(|s| s.success());
     if sent && accepted {
         Ok(())
@@ -153,9 +179,14 @@ fn test(core: &Path, node: &Node) -> Result<()> {
 fn run() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let core = match args.as_slice() {
+        [cmd, dir, rest @ ..] if cmd == "store" => return store::run(Path::new(dir), rest),
         [cmd] if cmd == "check" => None,
         [cmd, path] if cmd == "test" => Some(Path::new(path)),
-        _ => return Err("usage: nodes check | nodes test ABSOLUTE_XRAY_PATH (catalog on stdin)"),
+        _ => {
+            return Err(
+                "usage: nodes check | test ABSOLUTE_XRAY_PATH | store DIR init|add|edit|delete|select|list|test|rollback|purge",
+            );
+        }
     };
     let catalog = parse(io::stdin().lock())?;
     if let Some(core) = core {

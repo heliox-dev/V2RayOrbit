@@ -14,6 +14,10 @@ config.local.json
 status.json
 xray.local.json
 nodes.local.json
+nodes.vault
+nodes.lock
+nodes.vault.tmp
+node.local.json
 .DS_Store
 .idea/
 .vscode/
